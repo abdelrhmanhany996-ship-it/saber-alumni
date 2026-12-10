@@ -4,7 +4,7 @@ import { getLocale, dict } from "@/lib/i18n";
 import { Reveal } from "@/components/Reveal";
 export const metadata: Metadata = { title: "About", description: "About the SABER GROUP Academy Alumni Portal." };
 export default async function About() {
-  const t = dict(await getLocale());
+  const t = await dict(await getLocale());
   const v = [[ShieldCheck, "about.v1", "about.v1d"], [LayoutGrid, "about.v2", "about.v2d"], [UserCog, "about.v3", "about.v3d"]] as const;
   return (
     <div className="wrap section">

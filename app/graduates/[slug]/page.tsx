@@ -13,7 +13,7 @@ import { EmptyState, Stars } from "@/components/ui";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const g = getGraduate((await params).slug);
+  const g = await getGraduate((await params).slug);
   if (!g) return {};
   const d = `${g.title}${g.company && g.company !== "—" ? " @ " + g.company : ""} — ${g.summary || g.specialization}`;
   return { title: g.full_name, description: d, openGraph: { title: g.full_name, description: d, type: "profile", images: g.cover ? [g.cover] : undefined }, alternates: { canonical: `/graduates/${g.slug}` } };
@@ -23,11 +23,11 @@ const fmt = (d: string | null | undefined, locale: string) => d ? new Date(d).to
 const url = (u: string | null) => (u && /^https?:\/\//i.test(u) ? u : null);
 
 export default async function Profile({ params }: { params: Promise<{ slug: string }> }) {
-  const g = getGraduate((await params).slug);
+  const g = await getGraduate((await params).slug);
   if (!g) notFound();
-  const locale = await getLocale(); const t = dict(locale);
-  const skills = graduateSkills(g.id), exp = graduateExperience(g.id), academy = graduateAcademy(g.id);
-  const cp = graduateProjects(g.id, "course"), pp = graduateProjects(g.id, "professional");
+  const locale = await getLocale(); const t = await dict(locale);
+  const skills = await graduateSkills(g.id), exp = await graduateExperience(g.id), academy = await graduateAcademy(g.id);
+  const cp = await graduateProjects(g.id, "course"), pp = await graduateProjects(g.id, "professional");
   const email = g.show_email && g.email ? g.email : null, phone = g.show_phone && g.phone ? g.phone : null;
   const ld = { "@context": "https://schema.org", "@type": "Person", name: g.full_name, jobTitle: g.title, ...(g.company && g.company !== "—" ? { worksFor: { "@type": "Organization", name: g.company } } : {}), alumniOf: { "@type": "Organization", name: "SABER GROUP Academy" }, url: `/graduates/${g.slug}` };
   const Block = ({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) => (

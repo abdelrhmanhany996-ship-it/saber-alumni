@@ -18,11 +18,11 @@ const TABS = [["profile", "Profile"], ["experience", "Experience"], ["skills", "
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ tab?: string; edit?: string; new?: string }> }) {
   const u = await requireGraduate();
   const sp = await searchParams; const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : "profile";
-  const g = getGraduateById(u.graduate_id)!;
-  const courses = all<{ id: number; name_en: string }>("SELECT id,name_en FROM courses ORDER BY name_en");
-  const msgs = all<any>("SELECT * FROM messages WHERE graduate_id=? ORDER BY id DESC LIMIT 100", g.id);
+  const g = (await getGraduateById(u.graduate_id))!;
+  const courses = await all<{ id: number; name_en: string }>("SELECT id,name_en FROM courses ORDER BY name_en");
+  const msgs = await all<any>("SELECT * FROM messages WHERE graduate_id=? ORDER BY id DESC LIMIT 100", g.id);
   const unread = msgs.filter((m) => !m.read).length;
-  const projects = [...graduateProjects(g.id, "course", false), ...graduateProjects(g.id, "professional", false)];
+  const projects = [...(await graduateProjects(g.id, "course", false)), ...(await graduateProjects(g.id, "professional", false))];
   const editing = sp.edit ? projects.find((p: any) => p.id === Number(sp.edit)) : undefined;
   const badge = (s: string) => s === "approved" ? "badge-ok" : s === "rejected" ? "badge-err" : "badge-warn";
   return (
@@ -52,13 +52,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {tab === "experience" && (
         <div className="grid lg:grid-cols-2 gap-14">
           <div className="space-y-4">
-            {graduateExperience(g.id).map((e: any) => (
+            {(await graduateExperience(g.id)).map((e: any) => (
               <div key={e.id} className="card p-5 flex gap-4 justify-between">
                 <div><p className="font-bold">{e.position}</p><p className="text-orange text-sm">{e.company}</p><p className="text-xs text-muted mt-1">{e.start_date} → {e.is_current ? "Present" : e.end_date}</p></div>
                 <ActionButton action={deleteExperience} args={[e.id]} confirm="Delete this entry?" className="text-muted hover:text-orange p-2 self-start" label="Delete"><Trash2 size={16} /></ActionButton>
               </div>
             ))}
-            {!graduateExperience(g.id).length && <EmptyState title="No experience yet" desc="Add your first role using the form." />}
+            {!(await graduateExperience(g.id)).length && <EmptyState title="No experience yet" desc="Add your first role using the form." />}
           </div>
           <ActionForm action={addExperience} submit="Add experience" resetOnOk className="card p-6 space-y-4 self-start">
             <h2 className="eyebrow">Add work experience</h2>
@@ -75,7 +75,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       )}
 
-      {tab === "skills" && <SkillsEditor initial={graduateSkills(g.id).map((s) => ({ name: s.name, level: s.level }))} />}
+      {tab === "skills" && <SkillsEditor initial={(await graduateSkills(g.id)).map((s) => ({ name: s.name, level: s.level }))} />}
 
       {tab === "projects" && (
         sp.new || editing ? (

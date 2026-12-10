@@ -9,10 +9,10 @@ export const metadata = { title: "Graduates" };
 export default async function AdminGraduates({ searchParams }: { searchParams: Promise<{ q?: string; f?: string; page?: string }> }) {
   const sp = await searchParams; const page = Math.max(1, Number(sp.page) || 1), size = 25;
   const w: string[] = ["1=1"]; const p: (string | number)[] = [];
-  if (sp.q) { const l = `%${sp.q.replace(/[%_]/g, "")}%`; w.push("(g.full_name LIKE ? OR g.email LIKE ? OR g.company LIKE ?)"); p.push(l, l, l); }
+  if (sp.q) { const l = `%${sp.q.replace(/[%_]/g, "")}%`; w.push("(g.full_name ILIKE ? OR g.email ILIKE ? OR g.company ILIKE ?)"); p.push(l, l, l); }
   if (sp.f === "unverified") w.push("g.verified=0"); if (sp.f === "archived") w.push("g.status='archived'"); if (sp.f === "featured") w.push("g.featured=1");
-  const total = get<{ n: number }>(`SELECT COUNT(*) n FROM graduates g WHERE ${w.join(" AND ")}`, ...p)!.n;
-  const rows = all<any>(`SELECT g.*, c.name_en course, (SELECT COUNT(*) FROM users u WHERE u.graduate_id=g.id) has_user FROM graduates g LEFT JOIN courses c ON c.id=g.course_id WHERE ${w.join(" AND ")} ORDER BY g.id DESC LIMIT ${size} OFFSET ${(page - 1) * size}`, ...p);
+  const total = (await get<{ n: number }>(`SELECT COUNT(*) n FROM graduates g WHERE ${w.join(" AND ")}`, ...p))!.n;
+  const rows = await all<any>(`SELECT g.*, c.name_en course, (SELECT COUNT(*) FROM users u WHERE u.graduate_id=g.id) has_user FROM graduates g LEFT JOIN courses c ON c.id=g.course_id WHERE ${w.join(" AND ")} ORDER BY g.id DESC LIMIT ${size} OFFSET ${(page - 1) * size}`, ...p);
   const pages = Math.ceil(total / size);
   const q = (o: Record<string, string>) => `/admin/graduates?${new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.f ? { f: sp.f } : {}), ...o })}`;
   return (

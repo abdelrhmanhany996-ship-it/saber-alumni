@@ -27,35 +27,35 @@ export function verifyPassword(pw: string, stored: string): boolean {
 export function strongPassword(pw: string) { return pw.length >= 10 && /[a-z]/i.test(pw) && /\d/.test(pw); }
 
 export async function login(email: string, password: string): Promise<{ ok: true; user: User } | { ok: false; reason: "invalid" | "locked" | "inactive" }> {
-  const u = get<any>("SELECT * FROM users WHERE email=?", email.trim());
+  const u = await get<any>("SELECT * FROM users WHERE lower(email)=lower(?)", email.trim());
   // constant-ish work even for unknown users
   if (!u) { verifyPassword(password, "scrypt$00$00"); return { ok: false, reason: "invalid" }; }
   if (u.locked_until > Date.now()) return { ok: false, reason: "locked" };
   if (!verifyPassword(password, u.password_hash)) {
     const n = u.failed_logins + 1;
-    run("UPDATE users SET failed_logins=?, locked_until=? WHERE id=?", n >= 5 ? 0 : n, n >= 5 ? Date.now() + 15 * 60_000 : 0, u.id);
+    await run("UPDATE users SET failed_logins=?, locked_until=? WHERE id=?", n >= 5 ? 0 : n, n >= 5 ? Date.now() + 15 * 60_000 : 0, u.id);
     return { ok: false, reason: "invalid" };
   }
   if (!u.active) return { ok: false, reason: "inactive" };
-  run("UPDATE users SET failed_logins=0, locked_until=0 WHERE id=?", u.id);
+  await run("UPDATE users SET failed_logins=0, locked_until=0 WHERE id=?", u.id);
   const token = crypto.randomBytes(32).toString("base64url");
-  run("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)", sha(token), u.id, Date.now() + TTL * 1000);
+  await run("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)", sha(token), u.id, Date.now() + TTL * 1000);
   (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: TTL });
-  audit(u.id, "login");
+  await audit(u.id, "login");
   return { ok: true, user: { id: u.id, email: u.email, name: u.name, role: u.role, graduate_id: u.graduate_id } };
 }
 
 export async function logout() {
   const c = await cookies();
   const t = c.get(COOKIE)?.value;
-  if (t) run("DELETE FROM sessions WHERE token_hash=?", sha(t));
+  if (t) await run("DELETE FROM sessions WHERE token_hash=?", sha(t));
   c.delete(COOKIE);
 }
 
 export const currentUser = cache(async (): Promise<User | null> => {
   const t = (await cookies()).get(COOKIE)?.value;
   if (!t) return null;
-  const row = get<any>(
+  const row = await get<any>(
     `SELECT u.id,u.email,u.name,u.role,u.graduate_id,u.active,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?`, sha(t));
   if (!row || row.expires_at < Date.now() || !row.active) return null;
   return { id: row.id, email: row.email, name: row.name, role: row.role, graduate_id: row.graduate_id };

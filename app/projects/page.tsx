@@ -12,9 +12,9 @@ export const dynamic = "force-dynamic";
 
 export default async function Projects({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const t = dict(await getLocale());
-  const r = listProjects({ ...sp, page: Number(sp.page) || 1 });
-  const o = projectOptions();
+  const t = await dict(await getLocale());
+  const r = await listProjects({ ...sp, page: Number(sp.page) || 1 });
+  const o = await projectOptions();
   const qs = (p: number) => { const n = new URLSearchParams(Object.entries(sp).filter(([, v]) => v) as [string, string][]); n.set("page", String(p)); return `/projects?${n}`; };
   return (
     <div className="wrap section">

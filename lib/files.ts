@@ -22,8 +22,14 @@ export async function saveUpload(file: File, kind: "image" | "pdf"): Promise<str
   const buf = Buffer.from(await file.arrayBuffer());
   const spec = kind === "pdf" ? (file.type === "application/pdf" ? PDF : undefined) : IMG[file.type];
   if (!spec || !spec.magic(buf)) throw new Error(kind === "pdf" ? "Only PDF files are allowed" : "Only JPG, PNG or WebP images are allowed");
-  await fs.mkdir(UPLOAD_DIR, { recursive: true });
   const name = `${crypto.randomBytes(16).toString("hex")}.${spec.ext}`;
+  // Production: Vercel Blob (public, immutable URLs). Fallback: local disk served by /files/[name].
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    const { put } = await import("@vercel/blob");
+    const b = await put(`alumni/${name}`, buf, { access: "public", contentType: MIME_BY_EXT[spec.ext], addRandomSuffix: false, allowOverwrite: false });
+    return b.url;
+  }
+  await fs.mkdir(UPLOAD_DIR, { recursive: true });
   await fs.writeFile(path.join(/*turbopackIgnore: true*/ UPLOAD_DIR, name), buf, { mode: 0o640 });
   return `/files/${name}`;
 }

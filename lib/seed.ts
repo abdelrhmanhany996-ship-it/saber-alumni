@@ -1,27 +1,34 @@
 import "server-only";
-import { db, get, run, tx, setSetting, slugify } from "./db";
+import { get, run, tx, setSetting, slugify } from "./db";
 import { hashPassword } from "./auth";
 
 export const SAMPLE_PASSWORD = "Sample#Pass2026";
 const art = (s: string) => `/api/art/${encodeURIComponent(s)}`;
 const av = (n: string) => `/api/avatar?name=${encodeURIComponent(n)}`;
 
-let done = false;
-export function bootstrap() {
-  if (done) return; done = true;
-  if (get("SELECT 1 FROM users LIMIT 1")) return;
-  const email = process.env.ADMIN_EMAIL, pw = process.env.ADMIN_PASSWORD;
-  if (email && pw) run("INSERT INTO users (email,password_hash,name,role) VALUES (?,?,?,'admin')", email, hashPassword(pw), "Administrator");
-  const sample = process.env.SEED_SAMPLE_DATA ? process.env.SEED_SAMPLE_DATA === "1" : process.env.NODE_ENV !== "production";
-  if (sample) seedSample();
+let started: Promise<void> | null = null;
+export function bootstrap(): Promise<void> {
+  return (started ??= init().catch((e) => { started = null; throw e; }));
+}
+async function init() {
+  if (await get("SELECT 1 FROM users LIMIT 1")) return;
+  await tx(async () => {
+    // Claim: only one instance seeds; concurrent callers wait on the unique key then skip.
+    const claim = await run("INSERT INTO settings (key,value) VALUES ('seeded','1') ON CONFLICT (key) DO NOTHING");
+    if (!claim.count) return;
+    const email = process.env.ADMIN_EMAIL?.trim().toLowerCase(), pw = process.env.ADMIN_PASSWORD;
+    if (email && pw) await run("INSERT INTO users (email,password_hash,name,role) VALUES (?,?,?,'admin')", email, hashPassword(pw), "Administrator");
+    const sample = process.env.SEED_SAMPLE_DATA ? process.env.SEED_SAMPLE_DATA === "1" : process.env.NODE_ENV !== "production";
+    if (sample) await seedSample();
+  });
 }
 
-function seedSample() {
-  tx(() => {
+async function seedSample() {
+  {
     const ph = hashPassword(SAMPLE_PASSWORD);
-    run("INSERT INTO users (email,password_hash,name,role) VALUES (?,?,?,?)", "admin@sample.saber.test", ph, "Sample Admin", "admin");
-    run("INSERT INTO users (email,password_hash,name,role) VALUES (?,?,?,?)", "editor@sample.saber.test", ph, "Sample Editor", "editor");
-    setSetting("about_note", "");
+    await run("INSERT INTO users (email,password_hash,name,role) VALUES (?,?,?,?)", "admin@sample.saber.test", ph, "Sample Admin", "admin");
+    await run("INSERT INTO users (email,password_hash,name,role) VALUES (?,?,?,?)", "editor@sample.saber.test", ph, "Sample Editor", "editor");
+    await setSetting("about_note", "");
 
     const courses = [
       ["3ds Max & Corona Visualization", "تصور معماري بـ 3ds Max و Corona", "Architectural Visualization", "Instructor A. Mansour"],
@@ -30,12 +37,11 @@ function seedSample() {
       ["Unreal Engine for Architecture", "أنريل إنجن للعمارة", "Real-Time Visualization", "Instructor Y. Nasser"],
     ];
     const cid: number[] = [];
-    courses.forEach(([en, ar, spec, ins]) => cid.push(Number(run("INSERT INTO courses (slug,name_en,name_ar,specialization,instructor) VALUES (?,?,?,?,?)", slugify(en), ar === "" ? en : en, spec, spec, ins).lastInsertRowid)));
-    courses.forEach(([, ar], i) => run("UPDATE courses SET name_ar=? WHERE id=?", ar, cid[i]));
+    for (const [en, ar, spec, ins] of courses) cid.push((await run("INSERT INTO courses (slug,name_en,name_ar,specialization,instructor) VALUES (?,?,?,?,?)", slugify(en), ar, spec, spec, ins)).id);
     const batchOf: Record<string, number> = {};
-    const mk = (ci: number, name: string, date: string) => { batchOf[`${ci}-${date.slice(0, 4)}`] = Number(run("INSERT INTO batches (course_id,name,graduation_date) VALUES (?,?,?)", cid[ci], name, date).lastInsertRowid); };
-    [0, 1, 2, 3].forEach((ci) => { mk(ci, "Batch 2024", "2024-06-30"); mk(ci, "Batch 2025", "2025-06-30"); });
-    mk(0, "Batch 2026", "2026-06-30"); mk(1, "Batch 2026", "2026-06-30");
+    const mk = async (ci: number, name: string, date: string) => { batchOf[`${ci}-${date.slice(0, 4)}`] = (await run("INSERT INTO batches (course_id,name,graduation_date) VALUES (?,?,?)", cid[ci], name, date)).id; };
+    for (const ci of [0, 1, 2, 3]) { await mk(ci, "Batch 2024", "2024-06-30"); await mk(ci, "Batch 2025", "2025-06-30"); }
+    await mk(0, "Batch 2026", "2026-06-30"); await mk(1, "Batch 2026", "2026-06-30");
 
     // [name, title, course, year, company, loc, yrs, status, avail, featured, skills, summary]
     type G = [string, string, number, number, string, string, number, string, number, number, string[], string];
@@ -57,25 +63,25 @@ function seedSample() {
     const swPool = (sk: string[]) => sk.filter((s) => !["Photoshop"].includes(s)).slice(0, 3).concat("Photoshop").filter((v, i, a) => a.indexOf(v) === i);
     const titles = ["Skyline Residences", "Nile Edge Villa", "Atrium Offices", "Courtyard House", "Harbor Hotel Lobby", "Monolith Apartment", "Terrace Pavilion", "Sandstone Library", "Linear Park", "Loft No. 9", "Concrete Chapel", "Arcade Market"];
     let tcount = 0, pcount = 0;
-    G.forEach(([name, title, ci, yr, company, loc, yrs, st, av_, feat, skills, summary], gi) => {
+    for (const [gi, [name, title, ci, yr, company, loc, yrs, st, av_, feat, skills, summary]] of G.entries()) {
       const slug = slugify(name);
       const gdate = `${yr}-06-30`;
-      const stu = Number(run("INSERT INTO training_students (external_ref,full_name,email,phone,course_id,batch_id,status,completed_at,certificate_code,is_sample) VALUES (?,?,?,?,?,?,?,?,?,1)",
-        `SAMPLE-${1000 + ++tcount}`, name, `${slug}@example.test`, `+000 0000 ${1000 + gi}`, cid[ci], batchOf[`${ci}-${yr}`] ?? null, "completed", gdate, `SG-SAMPLE-${yr}-${100 + gi}`).lastInsertRowid);
-      const gid = Number(run(`INSERT INTO graduates (slug,student_id,full_name,title,specialization,company,location,years_exp,employment_status,available,verified,featured,bio,summary,achievements,interests,photo,cover,email,phone,show_email,show_phone,course_id,batch_id,graduation_date,linkedin,behance,website,is_sample)
+      const stu = (await run("INSERT INTO training_students (external_ref,full_name,email,phone,course_id,batch_id,status,completed_at,certificate_code,is_sample) VALUES (?,?,?,?,?,?,?,?,?,1)",
+        `SAMPLE-${1000 + ++tcount}`, name, `${slug}@example.test`, `+000 0000 ${1000 + gi}`, cid[ci], batchOf[`${ci}-${yr}`] ?? null, "completed", gdate, `SG-SAMPLE-${yr}-${100 + gi}`)).id;
+      const gid = (await run(`INSERT INTO graduates (slug,student_id,full_name,title,specialization,company,location,years_exp,employment_status,available,verified,featured,bio,summary,achievements,interests,photo,cover,email,phone,show_email,show_phone,course_id,batch_id,graduation_date,linkedin,behance,website,is_sample)
         VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`,
         slug, stu, name, title, courses[ci][2], company, loc, yrs, st, av_, feat,
         `${summary} SAMPLE PROFILE — fictional placeholder text for development.\n\nPassionate about turning architectural intent into images and spaces that communicate clearly. Comfortable collaborating with architects, developers and marketing teams from concept through delivery.`,
         summary, "• Delivered 30+ projects across residential and commercial typologies.\n• Recognised internally for render quality and turnaround.", "Competitions, real-time workflows, sustainable design, teaching.",
         av(name), art(`${slug}-cover`), `${slug}@example.test`, `+000 0000 ${1000 + gi}`, gi % 2, gi % 3 === 0 ? 1 : 0, cid[ci], batchOf[`${ci}-${yr}`] ?? null, gdate,
-        `https://www.linkedin.com/`, `https://www.behance.net/`, gi % 2 ? `https://example.test/${slug}` : null).lastInsertRowid);
-      run("UPDATE training_students SET graduate_id=? WHERE id=?", gid, stu);
-      run("INSERT INTO graduate_courses (graduate_id,course_id,batch_id,graduation_date,instructor,certificate_code,achievements) VALUES (?,?,?,?,?,?,?)", gid, cid[ci], batchOf[`${ci}-${yr}`] ?? null, gdate, courses[ci][3], `SG-SAMPLE-${yr}-${100 + gi}`, "Graduated with distinction (sample).");
-      skills.forEach((s, i) => run("INSERT INTO skills (graduate_id,name,level) VALUES (?,?,?)", gid, s, Math.max(2, 5 - (i > 2 ? 2 : i % 3))));
+        `https://www.linkedin.com/`, `https://www.behance.net/`, gi % 2 ? `https://example.test/${slug}` : null)).id;
+      await run("UPDATE training_students SET graduate_id=? WHERE id=?", gid, stu);
+      await run("INSERT INTO graduate_courses (graduate_id,course_id,batch_id,graduation_date,instructor,certificate_code,achievements) VALUES (?,?,?,?,?,?,?)", gid, cid[ci], batchOf[`${ci}-${yr}`] ?? null, gdate, courses[ci][3], `SG-SAMPLE-${yr}-${100 + gi}`, "Graduated with distinction (sample).");
+      for (const [i, sk] of skills.entries()) await run("INSERT INTO skills (graduate_id,name,level) VALUES (?,?,?)", gid, sk, Math.max(2, 5 - (i > 2 ? 2 : i % 3)));
       if (yrs > 0) {
-        if (company !== "Freelance" && company !== "—") run("INSERT INTO experiences (graduate_id,company,position,start_date,is_current,responsibilities,achievements) VALUES (?,?,?,?,1,?,?)", gid, company, title, `${yr + 1}-01-01`, "Lead production on client projects; mentor junior team members.", "Cut average delivery time by 30% (sample).");
-        if (yrs > 3) run("INSERT INTO experiences (graduate_id,company,position,start_date,end_date,responsibilities,achievements) VALUES (?,?,?,?,?,?,?)", gid, "Previous Studio (sample)", "Junior " + title.replace(/^(Senior|Lead|Junior) /, ""), `${yr - 1}-02-01`, `${yr + 1}-01-01`, "Produced drawings and visuals under senior supervision.", "Promoted within 18 months (sample).");
-        if (company === "Freelance") run("INSERT INTO experiences (graduate_id,company,position,start_date,is_current,responsibilities) VALUES (?,?,?,?,1,?)", gid, "Independent", title, `${yr}-09-01`, "Client work for studios and developers.");
+        if (company !== "Freelance" && company !== "—") await run("INSERT INTO experiences (graduate_id,company,position,start_date,is_current,responsibilities,achievements) VALUES (?,?,?,?,1,?,?)", gid, company, title, `${yr + 1}-01-01`, "Lead production on client projects; mentor junior team members.", "Cut average delivery time by 30% (sample).");
+        if (yrs > 3) await run("INSERT INTO experiences (graduate_id,company,position,start_date,end_date,responsibilities,achievements) VALUES (?,?,?,?,?,?,?)", gid, "Previous Studio (sample)", "Junior " + title.replace(/^(Senior|Lead|Junior) /, ""), `${yr - 1}-02-01`, `${yr + 1}-01-01`, "Produced drawings and visuals under senior supervision.", "Promoted within 18 months (sample).");
+        if (company === "Freelance") await run("INSERT INTO experiences (graduate_id,company,position,start_date,is_current,responsibilities) VALUES (?,?,?,?,1,?)", gid, "Independent", title, `${yr}-09-01`, "Client work for studios and developers.");
       }
       const nProj = 2 + (gi % 3);
       for (let k = 0; k < nProj; k++) {
@@ -84,7 +90,7 @@ function seedSample() {
         const kind = k === 0 ? "course" : k === 1 && yrs > 0 ? "professional" : "course";
         const status = gi === 4 && k === 2 ? "pending" : "approved";
         const feat2 = k === 0 && feat ? 1 : 0;
-        run(`INSERT INTO projects (slug,graduate_id,kind,title,description,category,course_id,software,completed_at,cover,images,before_img,after_img,links,status,featured,is_sample)
+        await run(`INSERT INTO projects (slug,graduate_id,kind,title,description,category,course_id,software,completed_at,cover,images,before_img,after_img,links,status,featured,is_sample)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`,
           pslug, gid, kind, t, `SAMPLE PROJECT — placeholder description. ${t} explores light, massing and material through a controlled visual narrative, developed ${kind === "course" ? "during the academy course" : "in professional practice"}.`,
           cats[(gi + k * 2) % cats.length], kind === "course" ? cid[ci] : null, JSON.stringify(swPool(skills)),
@@ -94,22 +100,22 @@ function seedSample() {
         pcount++;
       }
       void pcount;
-    });
+    }
 
     // Completed Training OS students NOT yet converted → shows the conversion workflow
     const pending: [string, number, number][] = [["Ahmed Gamal", 0, 2026], ["Heba Wael", 1, 2026], ["Sherif Magdy", 0, 2026]];
-    pending.forEach(([name, ci, yr], i) => {
-      const sid = Number(run("INSERT INTO training_students (external_ref,full_name,email,phone,course_id,batch_id,status,completed_at,certificate_code,is_sample) VALUES (?,?,?,?,?,?,'completed',?,?,1)",
-        `SAMPLE-${2000 + i}`, name, `${slugify(name)}@example.test`, `+000 0000 ${2000 + i}`, cid[ci], batchOf[`${ci}-${yr}`], `${yr}-06-30`, `SG-SAMPLE-${yr}-${900 + i}`).lastInsertRowid);
+    for (const [i, [name, ci, yr]] of pending.entries()) {
+      const sid = (await run("INSERT INTO training_students (external_ref,full_name,email,phone,course_id,batch_id,status,completed_at,certificate_code,is_sample) VALUES (?,?,?,?,?,?,'completed',?,?,1)",
+        `SAMPLE-${2000 + i}`, name, `${slugify(name)}@example.test`, `+000 0000 ${2000 + i}`, cid[ci], batchOf[`${ci}-${yr}`], `${yr}-06-30`, `SG-SAMPLE-${yr}-${900 + i}`)).id;
       for (let k = 0; k < 2; k++) {
         const s = `${slugify(name)}-course-${k}`;
-        run("INSERT INTO training_student_projects (student_id,title,description,software,cover,images,completed_at) VALUES (?,?,?,?,?,?,?)", sid, titles[(i * 2 + k + 5) % titles.length], "Final course project (sample).", JSON.stringify(["3ds Max", "Corona Renderer", "Photoshop"]), art(`${s}-0`), JSON.stringify([1, 2, 3].map((n) => art(`${s}-${n}`))), `${yr}-05-2${k}`);
+        await run("INSERT INTO training_student_projects (student_id,title,description,software,cover,images,completed_at) VALUES (?,?,?,?,?,?,?)", sid, titles[(i * 2 + k + 5) % titles.length], "Final course project (sample).", JSON.stringify(["3ds Max", "Corona Renderer", "Photoshop"]), art(`${s}-0`), JSON.stringify([1, 2, 3].map((n) => art(`${s}-${n}`))), `${yr}-05-2${k}`);
       }
-    });
-    run("INSERT INTO training_students (external_ref,full_name,email,phone,course_id,batch_id,status,is_sample) VALUES ('SAMPLE-3001','Ola Sameh','ola-sameh@example.test','+000 0000 3001',?,?,'enrolled',1)", cid[2], batchOf["2-2025"]);
+    }
+    await run("INSERT INTO training_students (external_ref,full_name,email,phone,course_id,batch_id,status,is_sample) VALUES ('SAMPLE-3001','Ola Sameh','ola-sameh@example.test','+000 0000 3001',?,?,'enrolled',1)", cid[2], batchOf["2-2025"]);
 
     // Demo graduate login
-    const demo = get<{ id: number }>("SELECT id FROM graduates WHERE slug='layla-haddad'")!;
-    run("INSERT INTO users (email,password_hash,name,role,graduate_id) VALUES (?,?,?,?,?)", "layla@sample.saber.test", ph, "Layla Haddad", "graduate", demo.id);
-  });
+    const demo = (await get<{ id: number }>("SELECT id FROM graduates WHERE slug='layla-haddad'"))!;
+    await run("INSERT INTO users (email,password_hash,name,role,graduate_id) VALUES (?,?,?,?,?)", "layla@sample.saber.test", ph, "Layla Haddad", "graduate", demo.id);
+  }
 }

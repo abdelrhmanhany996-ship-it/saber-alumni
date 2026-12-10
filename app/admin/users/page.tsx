@@ -5,7 +5,7 @@ import { createStaff, setUserRole, toggleUserActive, resetUserPassword } from "@
 export const metadata = { title: "Users & permissions" };
 export default async function Users() {
   const me = await requireAdmin();
-  const rows = all<any>("SELECT u.*, g.full_name gname FROM users u LEFT JOIN graduates g ON g.id=u.graduate_id ORDER BY (u.role='graduate'), u.role, u.id LIMIT 300");
+  const rows = await all<any>("SELECT u.*, g.full_name gname FROM users u LEFT JOIN graduates g ON g.id=u.graduate_id ORDER BY (u.role='graduate'), u.role, u.id LIMIT 300");
   return (
     <div className="space-y-8">
       <h1 className="display text-5xl md:text-7xl">Users & permissions</h1>

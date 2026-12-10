@@ -6,8 +6,8 @@ import { Trash2 } from "lucide-react";
 export const metadata = { title: "Courses & batches" };
 export default async function Courses() {
   const u = await requireStaff();
-  const courses = all<any>("SELECT c.*, (SELECT COUNT(*) FROM graduates g WHERE g.course_id=c.id) grads FROM courses c ORDER BY name_en");
-  const batches = all<any>("SELECT b.*, (SELECT COUNT(*) FROM graduates g WHERE g.batch_id=b.id) grads FROM batches b ORDER BY graduation_date DESC");
+  const courses = await all<any>("SELECT c.*, (SELECT COUNT(*) FROM graduates g WHERE g.course_id=c.id) grads FROM courses c ORDER BY name_en");
+  const batches = await all<any>("SELECT b.*, (SELECT COUNT(*) FROM graduates g WHERE g.batch_id=b.id) grads FROM batches b ORDER BY graduation_date DESC");
   return (
     <div className="space-y-10">
       <h1 className="display text-5xl md:text-7xl">Courses & batches</h1>

@@ -13,9 +13,9 @@ type SP = Record<string, string | undefined>;
 
 export default async function Graduates({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const locale = await getLocale(); const t = dict(locale);
-  const r = listGraduates({ ...sp, page: Number(sp.page) || 1 });
-  const o = filterOptions();
+  const locale = await getLocale(); const t = await dict(locale);
+  const r = await listGraduates({ ...sp, page: Number(sp.page) || 1 });
+  const o = await filterOptions();
   const qs = (p: number) => { const n = new URLSearchParams(Object.entries(sp).filter(([, v]) => v) as [string, string][]); n.set("page", String(p)); return `/graduates?${n}`; };
   return (
     <div className="wrap section">

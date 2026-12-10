@@ -11,7 +11,7 @@ export async function sendMessage(_: unknown, fd: FormData): Promise<{ ok?: bool
   const now = Date.now(); const hits = (recent.get(key) ?? []).filter((t) => now - t < 3600_000);
   if (hits.length >= 3) return { error: "rate" };
   recent.set(key, [...hits, now]);
-  if (!get("SELECT 1 FROM graduates WHERE id=? AND status='active'", p.data.graduate_id)) return { error: "invalid" };
-  run("INSERT INTO messages (graduate_id,from_name,from_email,body) VALUES (?,?,?,?)", p.data.graduate_id, p.data.name, p.data.email, p.data.body);
+  if (!await get("SELECT 1 FROM graduates WHERE id=? AND status='active'", p.data.graduate_id)) return { error: "invalid" };
+  await run("INSERT INTO messages (graduate_id,from_name,from_email,body) VALUES (?,?,?,?)", p.data.graduate_id, p.data.name, p.data.email, p.data.body);
   return { ok: true };
 }

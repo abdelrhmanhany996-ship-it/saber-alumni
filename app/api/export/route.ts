@@ -7,8 +7,8 @@ export async function GET(req: Request) {
   if (!u || (u.role !== "admin" && u.role !== "editor")) return new Response("Forbidden", { status: 403 });
   const type = new URL(req.url).searchParams.get("type") === "projects" ? "projects" : "graduates";
   const rows = type === "graduates"
-    ? all<any>(`SELECT g.id,g.full_name,g.email,g.phone,g.title,g.specialization,g.company,g.location,g.years_exp,g.employment_status,g.available,g.verified,g.featured,g.status,c.name_en AS course,g.graduation_date,g.linkedin,g.behance,g.website FROM graduates g LEFT JOIN courses c ON c.id=g.course_id ORDER BY g.id`)
-    : all<any>(`SELECT p.id,p.title,g.full_name AS graduate,p.kind,p.category,p.status,p.featured,p.completed_at,p.software FROM projects p JOIN graduates g ON g.id=p.graduate_id ORDER BY p.id`);
+    ? await all<any>(`SELECT g.id,g.full_name,g.email,g.phone,g.title,g.specialization,g.company,g.location,g.years_exp,g.employment_status,g.available,g.verified,g.featured,g.status,c.name_en AS course,g.graduation_date,g.linkedin,g.behance,g.website FROM graduates g LEFT JOIN courses c ON c.id=g.course_id ORDER BY g.id`)
+    : await all<any>(`SELECT p.id,p.title,g.full_name AS graduate,p.kind,p.category,p.status,p.featured,p.completed_at,p.software FROM projects p JOIN graduates g ON g.id=p.graduate_id ORDER BY p.id`);
   audit(u.id, `export.${type}`, String(rows.length));
   const head = Object.keys(rows[0] ?? { id: "" });
   const csv = "﻿" + [head.join(","), ...rows.map((r) => head.map((h) => esc(r[h])).join(","))].join("\r\n");

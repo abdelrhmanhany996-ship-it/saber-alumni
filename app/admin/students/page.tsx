@@ -7,7 +7,7 @@ export const metadata = { title: "Training OS students" };
 export default async function Students({ searchParams }: { searchParams: Promise<{ s?: string }> }) {
   const f = (await searchParams).s ?? "ready";
   const where = f === "ready" ? "s.status='completed' AND s.graduate_id IS NULL" : f === "converted" ? "s.graduate_id IS NOT NULL" : f === "enrolled" ? "s.status='enrolled'" : "1=1";
-  const rows = all<any>(`SELECT s.*, c.name_en course, b.name batch, g.slug gslug, (SELECT COUNT(*) FROM training_student_projects p WHERE p.student_id=s.id) nproj FROM training_students s JOIN courses c ON c.id=s.course_id LEFT JOIN batches b ON b.id=s.batch_id LEFT JOIN graduates g ON g.id=s.graduate_id WHERE ${where} ORDER BY s.completed_at DESC, s.id DESC LIMIT 200`);
+  const rows = await all<any>(`SELECT s.*, c.name_en course, b.name batch, g.slug gslug, (SELECT COUNT(*) FROM training_student_projects p WHERE p.student_id=s.id) nproj FROM training_students s JOIN courses c ON c.id=s.course_id LEFT JOIN batches b ON b.id=s.batch_id LEFT JOIN graduates g ON g.id=s.graduate_id WHERE ${where} ORDER BY s.completed_at DESC NULLS LAST, s.id DESC LIMIT 200`);
   return (
     <div className="space-y-6">
       <h1 className="display text-5xl md:text-7xl">Training OS students</h1>

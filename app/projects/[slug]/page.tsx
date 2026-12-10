@@ -10,14 +10,14 @@ import { Reveal } from "@/components/Reveal";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const p = getProject((await params).slug); if (!p) return {};
+  const p = await getProject((await params).slug); if (!p) return {};
   return { title: `${p.title} — ${p.g_name}`, description: p.description.slice(0, 160), openGraph: { title: p.title, description: p.description.slice(0, 160), images: p.cover ? [p.cover] : undefined } };
 }
 
 export default async function ProjectPage({ params }: { params: Promise<{ slug: string }> }) {
-  const p = getProject((await params).slug); if (!p) notFound();
-  const locale = await getLocale(); const t = dict(locale);
-  const rel = relatedProjects(p);
+  const p = await getProject((await params).slug); if (!p) notFound();
+  const locale = await getLocale(); const t = await dict(locale);
+  const rel = await relatedProjects(p);
   const safe = p.links.filter((l) => /^https?:\/\//i.test(l.url));
   const date = p.completed_at ? new Date(p.completed_at).toLocaleDateString(locale === "ar" ? "ar-EG" : "en-GB", { month: "long", year: "numeric" }) : "";
   const gallery = [p.cover, ...p.images].filter((x): x is string => !!x).filter((v, i, a) => a.indexOf(v) === i);

@@ -1,48 +1,41 @@
-import { DatabaseSync } from "node:sqlite";
+import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
-import fs from "node:fs";
+import { Pool, types, type PoolClient } from "pg";
 
-const DB_PATH = process.env.DATABASE_PATH ?? (process.env.VERCEL ? "/tmp/alumni.db" : path.join(/*turbopackIgnore: true*/ process.cwd(), "data", "alumni.db"));
-
+/**
+ * Database layer. PostgreSQL everywhere:
+ *  - DATABASE_URL set  → node-postgres pool (Neon, Supabase, RDS, local…)
+ *  - otherwise         → embedded PGlite (real Postgres in WASM): ./data/pg locally, in-memory on serverless (demo only)
+ * API is async: all/get/run/tx. SQL uses `?` placeholders (rewritten to $n).
+ */
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL,
-  name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('admin','editor','graduate')),
-  active INTEGER NOT NULL DEFAULT 1, graduate_id INTEGER REFERENCES graduates(id) ON DELETE SET NULL,
-  failed_logins INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-CREATE TABLE IF NOT EXISTS sessions (
-  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  expires_at INTEGER NOT NULL
-);
 CREATE TABLE IF NOT EXISTS courses (
-  id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name_en TEXT NOT NULL, name_ar TEXT NOT NULL DEFAULT '',
+  id SERIAL PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name_en TEXT NOT NULL, name_ar TEXT NOT NULL DEFAULT '',
   specialization TEXT NOT NULL, instructor TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS batches (
-  id INTEGER PRIMARY KEY, course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  id SERIAL PRIMARY KEY, course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
   name TEXT NOT NULL, graduation_date TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_batches_course ON batches(course_id);
 
--- Training OS adapter tables: mirror of the existing Training Management System.
--- Replace these with a view / foreign data wrapper over the real Training OS database.
+-- Training OS adapter tables: mirror of the Training Management System (replace with views / FDW over the real DB).
 CREATE TABLE IF NOT EXISTS training_students (
-  id INTEGER PRIMARY KEY, external_ref TEXT UNIQUE, full_name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT,
+  id SERIAL PRIMARY KEY, external_ref TEXT UNIQUE, full_name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT,
   course_id INTEGER NOT NULL REFERENCES courses(id), batch_id INTEGER REFERENCES batches(id),
   status TEXT NOT NULL DEFAULT 'enrolled' CHECK (status IN ('enrolled','completed','dropped')),
-  completed_at TEXT, certificate_code TEXT, graduate_id INTEGER UNIQUE REFERENCES graduates(id) ON DELETE SET NULL,
+  completed_at TEXT, certificate_code TEXT, graduate_id INTEGER UNIQUE,
   is_sample INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS training_student_projects (
-  id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES training_students(id) ON DELETE CASCADE,
+  id SERIAL PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES training_students(id) ON DELETE CASCADE,
   title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', software TEXT NOT NULL DEFAULT '[]',
   cover TEXT, images TEXT NOT NULL DEFAULT '[]', completed_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS graduates (
-  id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE,
+  id SERIAL PRIMARY KEY, slug TEXT NOT NULL UNIQUE,
   student_id INTEGER UNIQUE REFERENCES training_students(id) ON DELETE SET NULL,
   full_name TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', specialization TEXT NOT NULL DEFAULT '',
   company TEXT NOT NULL DEFAULT '', location TEXT NOT NULL DEFAULT '', years_exp INTEGER NOT NULL DEFAULT 0,
@@ -53,81 +46,136 @@ CREATE TABLE IF NOT EXISTS graduates (
   photo TEXT, cover TEXT, cv TEXT, linkedin TEXT, behance TEXT, website TEXT,
   email TEXT, phone TEXT, show_email INTEGER NOT NULL DEFAULT 0, show_phone INTEGER NOT NULL DEFAULT 0,
   course_id INTEGER REFERENCES courses(id), batch_id INTEGER REFERENCES batches(id), graduation_date TEXT,
-  is_sample INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  is_sample INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc','YYYY-MM-DD HH24:MI:SS')
 );
 CREATE INDEX IF NOT EXISTS idx_grad_status ON graduates(status, featured);
 CREATE INDEX IF NOT EXISTS idx_grad_course ON graduates(course_id);
 
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY, email TEXT NOT NULL, password_hash TEXT NOT NULL,
+  name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('admin','editor','graduate')),
+  active INTEGER NOT NULL DEFAULT 1, graduate_id INTEGER REFERENCES graduates(id) ON DELETE SET NULL,
+  failed_logins INTEGER NOT NULL DEFAULT 0, locked_until BIGINT NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc','YYYY-MM-DD HH24:MI:SS')
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users (lower(email));
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at BIGINT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS experiences (
-  id INTEGER PRIMARY KEY, graduate_id INTEGER NOT NULL REFERENCES graduates(id) ON DELETE CASCADE,
+  id SERIAL PRIMARY KEY, graduate_id INTEGER NOT NULL REFERENCES graduates(id) ON DELETE CASCADE,
   company TEXT NOT NULL, position TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT, is_current INTEGER NOT NULL DEFAULT 0,
   responsibilities TEXT NOT NULL DEFAULT '', achievements TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_exp_grad ON experiences(graduate_id);
 CREATE TABLE IF NOT EXISTS skills (
-  id INTEGER PRIMARY KEY, graduate_id INTEGER NOT NULL REFERENCES graduates(id) ON DELETE CASCADE,
-  name TEXT NOT NULL COLLATE NOCASE, level INTEGER NOT NULL DEFAULT 3 CHECK (level BETWEEN 1 AND 5),
-  UNIQUE (graduate_id, name)
+  id SERIAL PRIMARY KEY, graduate_id INTEGER NOT NULL REFERENCES graduates(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, level INTEGER NOT NULL DEFAULT 3 CHECK (level BETWEEN 1 AND 5)
 );
-CREATE INDEX IF NOT EXISTS idx_skill_name ON skills(name);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_skill ON skills (graduate_id, lower(name));
+CREATE INDEX IF NOT EXISTS idx_skill_name ON skills (lower(name));
 CREATE TABLE IF NOT EXISTS graduate_courses (
-  id INTEGER PRIMARY KEY, graduate_id INTEGER NOT NULL REFERENCES graduates(id) ON DELETE CASCADE,
+  id SERIAL PRIMARY KEY, graduate_id INTEGER NOT NULL REFERENCES graduates(id) ON DELETE CASCADE,
   course_id INTEGER NOT NULL REFERENCES courses(id), batch_id INTEGER REFERENCES batches(id),
   graduation_date TEXT, instructor TEXT, certificate_code TEXT, certificate_file TEXT, achievements TEXT NOT NULL DEFAULT '',
   UNIQUE (graduate_id, course_id)
 );
 CREATE TABLE IF NOT EXISTS projects (
-  id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, graduate_id INTEGER NOT NULL REFERENCES graduates(id) ON DELETE CASCADE,
+  id SERIAL PRIMARY KEY, slug TEXT NOT NULL UNIQUE, graduate_id INTEGER NOT NULL REFERENCES graduates(id) ON DELETE CASCADE,
   kind TEXT NOT NULL CHECK (kind IN ('course','professional')), title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL DEFAULT '', course_id INTEGER REFERENCES courses(id), software TEXT NOT NULL DEFAULT '[]',
   completed_at TEXT, cover TEXT, images TEXT NOT NULL DEFAULT '[]', before_img TEXT, after_img TEXT, links TEXT NOT NULL DEFAULT '[]',
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')), reject_reason TEXT,
   featured INTEGER NOT NULL DEFAULT 0, training_project_id INTEGER UNIQUE REFERENCES training_student_projects(id) ON DELETE SET NULL,
-  is_sample INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  is_sample INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc','YYYY-MM-DD HH24:MI:SS')
 );
 CREATE INDEX IF NOT EXISTS idx_proj_grad ON projects(graduate_id, status);
 CREATE INDEX IF NOT EXISTS idx_proj_status ON projects(status, featured);
 CREATE TABLE IF NOT EXISTS messages (
-  id INTEGER PRIMARY KEY, graduate_id INTEGER NOT NULL REFERENCES graduates(id) ON DELETE CASCADE,
+  id SERIAL PRIMARY KEY, graduate_id INTEGER NOT NULL REFERENCES graduates(id) ON DELETE CASCADE,
   from_name TEXT NOT NULL, from_email TEXT NOT NULL, body TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc','YYYY-MM-DD HH24:MI:SS')
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit_log (
-  id INTEGER PRIMARY KEY, user_id INTEGER, action TEXT NOT NULL, detail TEXT, at TEXT NOT NULL DEFAULT (datetime('now'))
+  id SERIAL PRIMARY KEY, user_id INTEGER, action TEXT NOT NULL, detail TEXT,
+  at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc','YYYY-MM-DD HH24:MI:SS')
 );
 `;
 
-declare global { var __db: DatabaseSync | undefined; }
+interface Conn { query(sql: string, params: unknown[]): Promise<{ rows: any[]; rowCount: number }>; }
+type Backend = { q: Conn; tx<T>(fn: () => Promise<T>): Promise<T>; kind: "pg" | "pglite" };
+declare global { var __dbp: Promise<Backend> | undefined; }
+const als = new AsyncLocalStorage<Conn>();
 
-function open(): DatabaseSync {
-  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  const db = new DatabaseSync(DB_PATH);
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
-  db.exec(SCHEMA);
-  return db;
+async function open(): Promise<Backend> {
+  types.setTypeParser(20, (v) => parseInt(v, 10)); // int8 → number (COUNT, SUM, BIGINT)
+  let backend: Backend;
+  if (process.env.DATABASE_URL) {
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: process.env.VERCEL ? 3 : 10, ssl: /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL) ? undefined : { rejectUnauthorized: false } });
+    backend = {
+      kind: "pg", q: { query: (s, p) => pool.query(s, p as any[]) as any },
+      async tx(fn) {
+        const c: PoolClient = await pool.connect();
+        try { await c.query("BEGIN"); const r = await als.run({ query: (s, p) => c.query(s, p as any[]) as any }, fn); await c.query("COMMIT"); return r; }
+        catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
+      },
+    };
+  } else {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const dir = process.env.PGLITE_DIR ?? (process.env.VERCEL ? undefined : path.join(/*turbopackIgnore: true*/ process.cwd(), "data", "pg"));
+    const pg = new PGlite(dir, { parsers: { 20: (v: string) => parseInt(v, 10) } });
+    await pg.waitReady;
+    let lock: Promise<unknown> = Promise.resolve();
+    const q: Conn = { query: async (s, p) => { const r = await pg.query(s, p as any[]); return { rows: r.rows as any[], rowCount: r.affectedRows ?? r.rows.length }; } };
+    backend = {
+      kind: "pglite", q,
+      tx(fn) { // PGlite is single-connection: serialize transactions
+        const run = lock.then(async () => { await pg.exec("BEGIN"); try { const r = await als.run(q, fn); await pg.exec("COMMIT"); return r; } catch (e) { await pg.exec("ROLLBACK"); throw e; } });
+        lock = run.catch(() => {}); return run;
+      },
+    };
+  }
+  await backend.q.query("SELECT pg_advisory_lock(727001)", []);
+  try { for (const stmt of SCHEMA.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean)) await backend.q.query(stmt, []); }
+  finally { await backend.q.query("SELECT pg_advisory_unlock(727001)", []); }
+  return backend;
 }
-export const db: DatabaseSync = (globalThis.__db ??= open());
+const backend = () => (globalThis.__dbp ??= open());
+export const dbKind = async () => (await backend()).kind;
 
-type P = string | number | null | bigint;
-export function all<T = any>(sql: string, ...p: P[]): T[] { return db.prepare(sql).all(...p) as T[]; }
-export function get<T = any>(sql: string, ...p: P[]): T | undefined { return db.prepare(sql).get(...p) as T | undefined; }
-export function run(sql: string, ...p: P[]) { return db.prepare(sql).run(...p); }
-export function tx<T>(fn: () => T): T {
-  db.exec("BEGIN");
-  try { const r = fn(); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; }
+const toPg = (sql: string) => { let i = 0; return sql.replace(/\?/g, () => `$${++i}`); };
+type P = string | number | null | bigint | boolean;
+async function exec(sql: string, p: P[]) {
+  const b = await backend();
+  return (als.getStore() ?? b.q).query(toPg(sql), p.map((x) => (typeof x === "bigint" ? Number(x) : x)));
 }
-export function audit(userId: number | null, action: string, detail?: string) {
-  run("INSERT INTO audit_log (user_id, action, detail) VALUES (?,?,?)", userId, action, detail ?? null);
+export async function all<T = any>(sql: string, ...p: P[]): Promise<T[]> { return (await exec(sql, p)).rows as T[]; }
+export async function get<T = any>(sql: string, ...p: P[]): Promise<T | undefined> { return (await exec(sql, p)).rows[0] as T | undefined; }
+const NO_ID = /^\s*INSERT\s+INTO\s+(settings|sessions)\b/i;
+/** Returns { id } of an inserted row (auto RETURNING id) and { count } of affected rows. */
+export async function run(sql: string, ...p: P[]): Promise<{ id: number; count: number }> {
+  const ins = /^\s*INSERT/i.test(sql) && !NO_ID.test(sql) && !/RETURNING/i.test(sql);
+  const r = await exec(ins ? `${sql} RETURNING id` : sql, p);
+  return { id: ins ? Number(r.rows[0]?.id) : 0, count: r.rowCount ?? 0 };
 }
-export function getSetting(key: string, fallback = ""): string { return get<{ value: string }>("SELECT value FROM settings WHERE key=?", key)?.value ?? fallback; }
-export function setSetting(key: string, value: string) { run("INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", key, value); }
+export async function tx<T>(fn: () => Promise<T>): Promise<T> {
+  if (als.getStore()) return fn(); // already inside a transaction
+  return (await backend()).tx(fn);
+}
+export async function audit(userId: number | null, action: string, detail?: string) {
+  await run("INSERT INTO audit_log (user_id, action, detail) VALUES (?,?,?)", userId, action, detail ?? null);
+}
+export async function getSetting(key: string, fallback = ""): Promise<string> { return (await get<{ value: string }>("SELECT value FROM settings WHERE key=?", key))?.value ?? fallback; }
+export async function setSetting(key: string, value: string) { await run("INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", key, value); }
 export const json = <T,>(s: string | null | undefined, d: T): T => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 export function slugify(s: string): string {
   return s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "item";
 }
-export function uniqueSlug(table: "graduates" | "projects", base: string): string {
+export async function uniqueSlug(table: "graduates" | "projects", base: string): Promise<string> {
   let s = slugify(base), n = 1;
-  while (get(`SELECT 1 FROM ${table} WHERE slug=?`, s)) s = `${slugify(base)}-${++n}`;
+  while (await get(`SELECT 1 FROM ${table} WHERE slug=?`, s)) s = `${slugify(base)}-${++n}`;
   return s;
 }

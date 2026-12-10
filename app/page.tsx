@@ -11,8 +11,8 @@ import { artSvg } from "@/lib/art";
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const locale = await getLocale(); const t = dict(locale);
-  const s = stats(); const fg = featuredGraduates(4); const fp = featuredProjects(6);
+  const locale = await getLocale(); const t = await dict(locale);
+  const s = await stats(); const fg = await featuredGraduates(4); const fp = await featuredProjects(6);
   const items: [number, string][] = [[s.graduates, t["stats.graduates"]], [s.projects, t["stats.projects"]], [s.employed, t["stats.employed"]], [s.specs, t["stats.specs"]]];
   const words = ["3DS MAX", "CORONA", "V-RAY", "REVIT", "AUTOCAD", "UNREAL ENGINE", "SKETCHUP", "BLENDER", "PHOTOSHOP"];
   return (

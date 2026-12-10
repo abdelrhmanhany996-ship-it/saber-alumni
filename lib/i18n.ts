@@ -91,12 +91,12 @@ const ar: Record<keyof typeof en, string> = {
 
 export type Dict = Record<keyof typeof en, string>;
 export type Key = keyof typeof en;
-export const dict = (l: Locale): Dict => {
+export const dict = async (l: Locale): Promise<Dict> => {
   const base = l === "ar" ? ar : en;
-  const rows = all<{ key: string; value: string }>("SELECT key,value FROM settings WHERE key LIKE ?", `content:%:${l}`);
+  const rows = await all<{ key: string; value: string }>("SELECT key,value FROM settings WHERE key LIKE ?", `content:%:${l}`);
   if (!rows.length) return base;
   const o: Record<string, string> = {};
   for (const r of rows) o[r.key.split(":")[1]] = r.value;
   return { ...base, ...o };
 };
-export async function getT() { const d = dict(await getLocale()); return (k: Key) => d[k]; }
+export async function getT() { const d = await dict(await getLocale()); return (k: Key) => d[k]; }

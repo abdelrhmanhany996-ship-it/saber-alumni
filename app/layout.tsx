@@ -27,10 +27,10 @@ import { stats as getStats } from "@/lib/queries";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   await cookies();
-  bootstrap();
-  const sampleOnly = getStats().sample;
+  await bootstrap();
+  const sampleOnly = (await getStats()).sample;
   const locale = await getLocale();
-  const t = dict(locale);
+  const t = await dict(locale);
   const user = await currentUser();
   return (
     <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className={`${bebas.variable} ${manrope.variable} ${cairo.variable}`}>

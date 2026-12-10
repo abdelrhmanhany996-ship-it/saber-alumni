@@ -1,13 +1,13 @@
 # SABER GROUP — Alumni Portal
 
-Next.js 16 · TypeScript · Tailwind v4 · Framer Motion · Lucide · SQLite (`node:sqlite`, zero native deps) · Zod.
+Next.js 16 · TypeScript · Tailwind v4 · Framer Motion · Lucide · PostgreSQL (`pg`; embedded PGlite fallback) · Vercel Blob · Zod.
 Dark-only neutral-black design system (tokens in `app/globals.css`), EN/AR with RTL.
 
 ## Run
 ```bash
 npm install
 cp .env.example .env.local      # set ADMIN_EMAIL / ADMIN_PASSWORD for a real deployment
-npm run dev                     # http://localhost:3000  (Node ≥ 22.13)
+npm run dev                     # http://localhost:3000  (Node 22)
 npm run build && npm start
 ```
 On an **empty** database:
@@ -16,7 +16,13 @@ On an **empty** database:
   Dev logins (password `Sample#Pass2026`): `admin@sample.saber.test`, `editor@sample.saber.test`, `layla@sample.saber.test` (graduate).
 - Production never loads sample data unless explicitly enabled. Delete sample rows with `DELETE FROM graduates WHERE is_sample=1` (cascades) once real data exists; the banner disappears automatically.
 
-Env: `DATABASE_PATH`, `UPLOAD_DIR`, `SITE_URL` (sitemap/OG), `SEED_SAMPLE_DATA`.
+### Storage
+| Env | Effect |
+|---|---|
+| `DATABASE_URL` | Postgres connection string (Neon/Supabase/any). Schema is created automatically. Unset → embedded PGlite (`./data/pg`, in-memory on Vercel = demo only) |
+| `BLOB_READ_WRITE_TOKEN` | Uploads go to Vercel Blob (public URLs). Unset → local disk `UPLOAD_DIR` (`./data/uploads`) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | First admin on an empty DB |
+| `SEED_SAMPLE_DATA`, `SITE_URL`, `PGLITE_DIR`, `UPLOAD_DIR` | as named |
 
 ## Architecture
 ```
@@ -39,8 +45,7 @@ Admin → *Training OS students* → **Convert** runs one transaction that reuse
 To connect the real system: replace those two tables with views / a foreign-data wrapper (or a sync job) over the Training OS database — no Training OS table is modified.
 
 ## Production notes
-- Swap SQLite for PostgreSQL/Supabase by replacing `lib/db.ts` (SQL is standard; `json_each` and `datetime('now')` need Postgres equivalents).
-- Move uploads to object storage (Supabase Storage/S3) by reimplementing `saveUpload` and `/files`.
+- Seeding is guarded by a `settings.seeded` row claimed in a transaction, so concurrent instances seed once.
 - Replace `components/Logo.tsx` with the official SABER GROUP logo asset (a placeholder wordmark is used).
 - Contact-form messages are stored and shown in the graduate dashboard; add an email provider to notify graduates.
 - Admin UI is English-only; public site and graduate flows are bilingual.

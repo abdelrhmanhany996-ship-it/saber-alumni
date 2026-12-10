@@ -8,7 +8,7 @@ import { RejectButton } from "@/components/RejectButton";
 export const metadata = { title: "Project review" };
 export default async function AdminProjects({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const st = (await searchParams).status ?? "pending";
-  const rows = all<any>(`SELECT p.*, g.full_name FROM projects p JOIN graduates g ON g.id=p.graduate_id WHERE ${st === "all" ? "1=1" : "p.status=?"} ORDER BY p.id DESC LIMIT 100`, ...(st === "all" ? [] : [st]));
+  const rows = await all<any>(`SELECT p.*, g.full_name FROM projects p JOIN graduates g ON g.id=p.graduate_id WHERE ${st === "all" ? "1=1" : "p.status=?"} ORDER BY p.id DESC LIMIT 100`, ...(st === "all" ? [] : [st]));
   return (
     <div className="space-y-6">
       <h1 className="display text-5xl md:text-7xl">Project review</h1>

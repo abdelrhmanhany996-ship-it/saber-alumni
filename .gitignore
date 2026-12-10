@@ -4,3 +4,4 @@ data/*.db*
 data/uploads
 .env*
 tsconfig.tsbuildinfo
+data/pg
