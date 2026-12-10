@@ -1,0 +1,114 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ExternalLink, Trash2, Mail } from "lucide-react";
+import { requireGraduate } from "@/lib/auth";
+import { all } from "@/lib/db";
+import { getGraduateById, graduateSkills, graduateExperience, graduateProjects } from "@/lib/queries";
+import { ProfileFields } from "@/components/ProfileFields";
+import { ActionForm, ActionButton } from "@/components/ActionForm";
+import { SkillsEditor } from "@/components/SkillsEditor";
+import { ProjectForm } from "@/components/ProjectForm";
+import { EmptyState } from "@/components/ui";
+import { updateProfile, addExperience, deleteExperience, saveProject, deleteProject, markMessagesRead, changePassword } from "@/lib/actions/graduate";
+
+export const metadata: Metadata = { title: "My Profile", robots: { index: false } };
+export const dynamic = "force-dynamic";
+const TABS = [["profile", "Profile"], ["experience", "Experience"], ["skills", "Skills"], ["projects", "Projects"], ["messages", "Messages"]] as const;
+
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ tab?: string; edit?: string; new?: string }> }) {
+  const u = await requireGraduate();
+  const sp = await searchParams; const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : "profile";
+  const g = getGraduateById(u.graduate_id)!;
+  const courses = all<{ id: number; name_en: string }>("SELECT id,name_en FROM courses ORDER BY name_en");
+  const msgs = all<any>("SELECT * FROM messages WHERE graduate_id=? ORDER BY id DESC LIMIT 100", g.id);
+  const unread = msgs.filter((m) => !m.read).length;
+  const projects = [...graduateProjects(g.id, "course", false), ...graduateProjects(g.id, "professional", false)];
+  const editing = sp.edit ? projects.find((p: any) => p.id === Number(sp.edit)) : undefined;
+  const badge = (s: string) => s === "approved" ? "badge-ok" : s === "rejected" ? "badge-err" : "badge-warn";
+  return (
+    <div className="wrap section">
+      <header className="flex flex-wrap items-end justify-between gap-6 mb-10">
+        <div><p className="eyebrow mb-3">Graduate dashboard</p><h1 className="display text-5xl md:text-7xl">{g.full_name}</h1>
+          <p className="text-muted mt-2 text-sm">{g.verified ? "✓ Verified by the academy" : "Awaiting academy verification"} · {g.status === "active" ? "Profile is public" : "Profile archived (hidden)"}</p></div>
+        <Link href={`/graduates/${g.slug}`} target="_blank" className="btn btn-line"><ExternalLink size={15} />Preview public profile</Link>
+      </header>
+      <nav className="flex gap-1 border-b border-divider mb-10 overflow-x-auto" aria-label="Dashboard sections">
+        {TABS.map(([k, l]) => <Link key={k} href={`/dashboard?tab=${k}`} aria-current={tab === k ? "page" : undefined} className={`px-5 py-3 text-xs font-bold uppercase tracking-[.16em] whitespace-nowrap border-b-2 -mb-px ${tab === k ? "border-orange text-orange" : "border-transparent text-ink2 hover:text-ink"}`}>{l}{k === "messages" && unread > 0 && <span className="ms-2 bg-red text-white px-1.5">{unread}</span>}</Link>)}
+      </nav>
+
+      {tab === "profile" && (
+        <div className="grid xl:grid-cols-[1fr_380px] gap-14">
+          <ActionForm action={updateProfile} submit="Save profile"><ProfileFields g={g} /></ActionForm>
+          <div className="card p-6 self-start">
+            <h2 className="eyebrow mb-5">Change password</h2>
+            <ActionForm action={changePassword} submit="Update password">
+              <div><label className="label" htmlFor="cur">Current password</label><input id="cur" name="current" type="password" autoComplete="current-password" required className="field" /></div>
+              <div><label className="label" htmlFor="nw">New password</label><input id="nw" name="next" type="password" autoComplete="new-password" required minLength={10} className="field" /></div>
+            </ActionForm>
+          </div>
+        </div>
+      )}
+
+      {tab === "experience" && (
+        <div className="grid lg:grid-cols-2 gap-14">
+          <div className="space-y-4">
+            {graduateExperience(g.id).map((e: any) => (
+              <div key={e.id} className="card p-5 flex gap-4 justify-between">
+                <div><p className="font-bold">{e.position}</p><p className="text-orange text-sm">{e.company}</p><p className="text-xs text-muted mt-1">{e.start_date} → {e.is_current ? "Present" : e.end_date}</p></div>
+                <ActionButton action={deleteExperience} args={[e.id]} confirm="Delete this entry?" className="text-muted hover:text-orange p-2 self-start" label="Delete"><Trash2 size={16} /></ActionButton>
+              </div>
+            ))}
+            {!graduateExperience(g.id).length && <EmptyState title="No experience yet" desc="Add your first role using the form." />}
+          </div>
+          <ActionForm action={addExperience} submit="Add experience" resetOnOk className="card p-6 space-y-4 self-start">
+            <h2 className="eyebrow">Add work experience</h2>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div><label className="label" htmlFor="x-c">Company</label><input id="x-c" name="company" required className="field" /></div>
+              <div><label className="label" htmlFor="x-p">Position</label><input id="x-p" name="position" required className="field" /></div>
+              <div><label className="label" htmlFor="x-s">Start (YYYY-MM)</label><input id="x-s" name="start_date" type="month" required className="field" /></div>
+              <div><label className="label" htmlFor="x-e">End (YYYY-MM)</label><input id="x-e" name="end_date" type="month" className="field" /></div>
+            </div>
+            <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="is_current" className="accent-[#C9341D] w-4 h-4" />I currently work here</label>
+            <div><label className="label" htmlFor="x-r">Responsibilities</label><textarea id="x-r" name="responsibilities" className="field" rows={3} /></div>
+            <div><label className="label" htmlFor="x-a">Achievements</label><textarea id="x-a" name="achievements" className="field" rows={2} /></div>
+          </ActionForm>
+        </div>
+      )}
+
+      {tab === "skills" && <SkillsEditor initial={graduateSkills(g.id).map((s) => ({ name: s.name, level: s.level }))} />}
+
+      {tab === "projects" && (
+        sp.new || editing ? (
+          <div className="max-w-3xl"><Link href="/dashboard?tab=projects" className="text-sm text-ink2 hover:text-orange">← Back to projects</Link>
+            <h2 className="display text-4xl my-6">{editing ? "Edit project" : "New project"}</h2>
+            <ActionForm action={saveProject} submit="Submit for review"><ProjectForm p={editing} courses={courses} /></ActionForm></div>
+        ) : (
+          <div>
+            <Link href="/dashboard?tab=projects&new=1" className="btn btn-red mb-8">+ New project</Link>
+            {projects.length ? <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">{projects.map((p: any) => (
+              <div key={p.id} className="card">
+                <img src={p.cover ?? ""} alt="" className="aspect-[16/10] w-full object-cover" loading="lazy" />
+                <div className="p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2"><h3 className="font-bold truncate">{p.title}</h3><span className={`chip ${badge(p.status)} capitalize`}>{p.status}</span></div>
+                  {p.reject_reason && <p className="text-xs text-[#e26a6a]">Reason: {p.reject_reason}</p>}
+                  <div className="flex gap-2"><Link href={`/dashboard?tab=projects&edit=${p.id}`} className="btn btn-line btn-sm">Edit</Link>
+                    <ActionButton action={deleteProject} args={[p.id]} confirm="Delete this project permanently?" className="btn btn-danger btn-sm"><Trash2 size={14} /></ActionButton></div>
+                </div>
+              </div>))}</div> : <EmptyState title="No projects yet" desc="Upload your first project — it will be reviewed by the academy before going public." />}
+          </div>
+        )
+      )}
+
+      {tab === "messages" && (
+        <div className="max-w-3xl space-y-4">
+          {unread > 0 && <ActionButton action={markMessagesRead} args={[]} className="btn btn-line btn-sm">Mark all as read</ActionButton>}
+          {msgs.map((m) => <div key={m.id} className="card p-5" style={m.read ? undefined : { borderInlineStart: "3px solid var(--orange)" }}>
+            <div className="flex justify-between gap-3 text-sm"><b>{m.from_name}</b><span className="text-muted text-xs">{m.created_at}</span></div>
+            <a href={`mailto:${m.from_email}`} className="text-orange text-sm inline-flex items-center gap-2"><Mail size={13} />{m.from_email}</a>
+            <p className="text-ink2 mt-3 whitespace-pre-line text-sm">{m.body}</p></div>)}
+          {!msgs.length && <EmptyState title="No messages" desc="Messages sent through your public profile appear here." />}
+        </div>
+      )}
+    </div>
+  );
+}
