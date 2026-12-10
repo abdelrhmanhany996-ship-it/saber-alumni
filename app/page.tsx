@@ -39,7 +39,7 @@ export default async function Home() {
       </section>
 
       <div className="border-b border-divider overflow-hidden py-5 bg-surface" aria-hidden="true">
-        <div className="marquee">{[...words, ...words, ...words, ...words].map((w, i) => <span key={i} className="display text-3xl px-8 outline whitespace-nowrap" dir="ltr">{w}</span>)}</div>
+        <div className="wrap flex flex-wrap justify-center gap-x-10 gap-y-2">{words.map((w) => <span key={w} className="display text-3xl outline whitespace-nowrap" dir="ltr">{w}</span>)}</div>
       </div>
 
       <section className="section" aria-label="Statistics">
