@@ -35,6 +35,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className={`${bebas.variable} ${inter.variable} ${cairo.variable}`}>
       <body>
+        <div className="sg-branded-loader" dir="ltr" role="status" aria-live="polite" aria-label="Loading">
+          <div className="sg-loader-grid" aria-hidden="true" />
+          <div className="sg-loader-content">
+            <div className="sg-loader-logo-wrap">
+              <span className="sg-loader-orbit sg-loader-orbit-outer" aria-hidden="true" />
+              <span className="sg-loader-orbit sg-loader-orbit-inner" aria-hidden="true" />
+              <img src="/saber-group-logo.png" alt="Saber Group" className="sg-loader-logo" />
+            </div>
+            <div className="sg-loader-copy"><span className="sg-loader-kicker">SABER GROUP / ALUMNI PORTAL</span><p>Preparing the portal</p></div>
+            <div className="sg-loader-progress" aria-hidden="true"><span /></div>
+            <span className="sg-loader-status"><i /> SYSTEM LOADING</span>
+          </div>
+        </div>
         <DictProvider locale={locale} t={t}>
           <ToastProvider>
             <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-red focus:px-4 focus:py-2">Skip to content</a>

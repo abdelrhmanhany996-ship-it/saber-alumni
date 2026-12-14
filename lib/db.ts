@@ -116,7 +116,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
 `;
 
 interface Conn { query(sql: string, params: unknown[]): Promise<{ rows: any[]; rowCount: number }>; }
-type Backend = { q: Conn; tx<T>(fn: () => Promise<T>): Promise<T>; kind: "pg" | "pglite" };
+type Backend = { q: Conn; tx<T>(fn: () => Promise<T>): Promise<T>; kind: "pg" | "pglite"; persist?: () => Promise<void> };
 declare global { var __dbp: Promise<Backend> | undefined; }
 const als = new AsyncLocalStorage<Conn>();
 
@@ -136,14 +136,31 @@ async function open(): Promise<Backend> {
   } else {
     const { PGlite } = await import("@electric-sql/pglite");
     const dir = process.env.PGLITE_DIR ?? (process.env.VERCEL ? undefined : path.join(/*turbopackIgnore: true*/ process.cwd(), "data", "pg"));
-    const pg = new PGlite(dir, { parsers: { 20: (v: string) => parseInt(v, 10) } });
+    // DEMO-ONLY persistence on serverless: snapshot the embedded DB to Vercel Blob (PGLITE_BLOB_SNAPSHOT=1). Use DATABASE_URL for real data.
+    const snap = !dir && process.env.PGLITE_BLOB_SNAPSHOT === "1" && !!process.env.BLOB_READ_WRITE_TOKEN;
+    let loaded: Blob | undefined;
+    if (snap) {
+      try {
+        const { head } = await import("@vercel/blob"); const h = await head("db/snapshot.tgz");
+        const r = await fetch(`${h.url}?v=${Date.now()}`, { cache: "no-store" });
+        if (r.ok) loaded = new Blob([await r.arrayBuffer()]);
+      } catch { /* no snapshot yet */ }
+    }
+    const pg = new PGlite(dir, { parsers: { 20: (v: string) => parseInt(v, 10) }, ...(loaded ? { loadDataDir: loaded } : {}) });
     await pg.waitReady;
+    let version = 0, saved = 0, chain: Promise<void> = Promise.resolve();
+    const persist = snap ? () => { version++; chain = chain.then(async () => {
+      if (saved >= version) return; const v = version;
+      const { put } = await import("@vercel/blob"); const f = await pg.dumpDataDir("gzip");
+      await put("db/snapshot.tgz", f, { access: "public", addRandomSuffix: false, allowOverwrite: true, contentType: "application/gzip", cacheControlMaxAge: 60 });
+      saved = v;
+    }).catch((e) => console.error("snapshot failed", e?.message)); return chain; } : undefined;
     let lock: Promise<unknown> = Promise.resolve();
     const q: Conn = { query: async (s, p) => { const r = await pg.query(s, p as any[]); return { rows: r.rows as any[], rowCount: r.affectedRows ?? r.rows.length }; } };
     backend = {
-      kind: "pglite", q,
+      kind: "pglite", q, persist,
       tx(fn) { // PGlite is single-connection: serialize transactions
-        const run = lock.then(async () => { await pg.exec("BEGIN"); try { const r = await als.run(q, fn); await pg.exec("COMMIT"); return r; } catch (e) { await pg.exec("ROLLBACK"); throw e; } });
+        const run = lock.then(async () => { await pg.exec("BEGIN"); try { const r = await als.run(q, fn); await pg.exec("COMMIT"); await persist?.(); return r; } catch (e) { await pg.exec("ROLLBACK"); throw e; } });
         lock = run.catch(() => {}); return run;
       },
     };
@@ -169,6 +186,7 @@ const NO_ID = /^\s*INSERT\s+INTO\s+(settings|sessions|profile_drafts|training_at
 export async function run(sql: string, ...p: P[]): Promise<{ id: number; count: number }> {
   const ins = /^\s*INSERT/i.test(sql) && !NO_ID.test(sql) && !/RETURNING/i.test(sql);
   const r = await exec(ins ? `${sql} RETURNING id` : sql, p);
+  const b = await backend(); if (b.persist && !als.getStore()) await b.persist();
   return { id: ins ? Number(r.rows[0]?.id) : 0, count: r.rowCount ?? 0 };
 }
 export async function tx<T>(fn: () => Promise<T>): Promise<T> {

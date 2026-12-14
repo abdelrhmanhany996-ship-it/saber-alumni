@@ -34,9 +34,30 @@ export function artSvg(seed: string, w = 1600, h = 1000, label = true): string {
   const tag = label ? `<text x="28" y="${h - 24}" fill="#555" font-family="monospace" font-size="18" letter-spacing="3">SAMPLE IMAGERY · DEV ONLY</text>` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"><rect width="${w}" height="${h}" fill="#0b0b0b"/>${g}${sun}${blocks}${slab}${tag}</svg>`;
 }
+const FEMALE = /^(layla|nour|salma|dina|rana|mariam|heba|ola|sara|mona|hana|yasmin|nada|farah|reem|aya|menna|rawan|jana)\b/i;
+/** Stylised flat portrait (sample imagery): skin tone, hair, clothes, accessories derive from the name. */
 export function avatarSvg(name: string): string {
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase();
-  const r = rng(name);
-  const a = Math.floor(r() * 360);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" width="400" height="500"><rect width="400" height="500" fill="#101010"/><g stroke="#222" stroke-width="1">${Array.from({ length: 9 }, (_, i) => `<line x1="${i * 50}" y1="0" x2="${i * 50}" y2="500"/>`).join("")}</g><circle cx="200" cy="250" r="${120 + (a % 40)}" fill="none" stroke="#F59A45" stroke-width="1.5" opacity=".6"/><text x="200" y="285" text-anchor="middle" font-family="Impact, Arial Narrow, sans-serif" font-size="140" fill="none" stroke="#F59A45" stroke-width="2">${initials}</text><rect x="0" y="496" width="400" height="4" fill="#C9341D"/></svg>`;
+  const r = rng(name || "SG");
+  const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
+  const female = FEMALE.test(name.trim());
+  const skin = pick(["#f1c9a5", "#e0ac84", "#c68a5e", "#a8683f", "#8a5232", "#f6d7bd"]);
+  const hairC = pick(["#1b1412", "#2d1c14", "#3b2619", "#0f0d0d", "#5a3a22"]);
+  const cloth = pick(["#d83b25", "#ff8a1f", "#2b2a2a", "#3a3a3d", "#8f2017", "#e8e3df", "#41423f"]);
+  const bgA = pick(["#1c1210", "#171212", "#1a1414"]), glow = pick(["#d83b25", "#ff8a1f"]);
+  const hijab = female && r() > 0.55, longHair = female && !hijab, beard = !female && r() > 0.5, glasses = r() > 0.6, curly = !female && r() > 0.7;
+  let back = "", front = "";
+  if (hijab) {
+    const hc = pick(["#2b2a2a", "#d83b25", "#e8e3df", "#41423f", "#8f2017"]);
+    back = `<path d="M200 70c-62 0-98 46-98 112 0 40 10 70 8 96h180c-2-26 8-56 8-96 0-66-36-112-98-112z" fill="${hc}"/>`;
+    front = `<path d="M200 120c-44 0-68 30-68 66 0 8 2 14 4 20 12-28 36-44 64-44s52 16 64 44c2-6 4-12 4-20 0-36-24-66-68-66z" fill="${hc}"/>`;
+  } else if (longHair) back = `<path d="M200 76c-58 0-92 40-92 104 0 48-10 86-18 118h220c-8-32-18-70-18-118 0-64-34-104-92-104z" fill="${hairC}"/>`;
+  else front = curly
+    ? `<g fill="${hairC}">${[[148,118],[172,100],[200,94],[228,100],[252,118],[140,146],[260,146]].map(([x,y]) => `<circle cx="${x}" cy="${y}" r="26"/>`).join("")}</g>`
+    : `<path d="M142 150c-2-50 26-74 60-74s64 24 58 74c-10-22-30-34-58-34s-48 12-60 34z" fill="${hairC}"/>`;
+  const body = `<path d="M70 500c0-84 52-124 130-124s130 40 130 124z" fill="${cloth}"/><path d="M168 376l32 40 32-40" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="6"/>`;
+  const neck = `<rect x="176" y="296" width="48" height="84" rx="20" fill="${skin}"/><rect x="176" y="296" width="48" height="26" fill="rgba(0,0,0,.14)"/>`;
+  const head = `<ellipse cx="200" cy="208" rx="66" ry="80" fill="${skin}"/><ellipse cx="134" cy="214" rx="10" ry="16" fill="${skin}"/><ellipse cx="266" cy="214" rx="10" ry="16" fill="${skin}"/>`;
+  const face = `<g fill="#1a1110"><ellipse cx="174" cy="206" rx="6" ry="7"/><ellipse cx="226" cy="206" rx="6" ry="7"/></g><g stroke="${hairC}" stroke-width="5" stroke-linecap="round"><path d="M160 188q14-8 28 0"/><path d="M212 188q14-8 28 0"/></g><path d="M200 214v26" stroke="rgba(0,0,0,.22)" stroke-width="4" stroke-linecap="round"/><path d="M178 260q22 18 44 0" fill="none" stroke="#7a2a22" stroke-width="5" stroke-linecap="round"/>`;
+  const extra = (beard ? `<path d="M140 236c2 52 30 76 60 76s58-24 60-76c-10 20-26 28-60 28s-50-8-60-28z" fill="${hairC}" opacity=".92"/><path d="M178 262q22 14 44 0" fill="none" stroke="#7a2a22" stroke-width="5" stroke-linecap="round"/>` : "") + (glasses ? `<g fill="none" stroke="#111" stroke-width="4"><rect x="150" y="190" width="42" height="32" rx="12"/><rect x="208" y="190" width="42" height="32" rx="12"/><path d="M192 204h16"/></g>` : "");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" width="400" height="500"><defs><radialGradient id="g" cx="50%" cy="30%" r="75%"><stop offset="0" stop-color="${glow}" stop-opacity=".38"/><stop offset="1" stop-color="${bgA}"/></radialGradient></defs><rect width="400" height="500" fill="${bgA}"/><rect width="400" height="500" fill="url(#g)"/>${back}${body}${neck}${head}${face}${front}${extra}</svg>`;
 }
