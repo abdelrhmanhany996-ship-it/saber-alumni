@@ -25,14 +25,14 @@ export function artSvg(seed: string, w = 1600, h = 1000, label = true): string {
     blocks += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh + 200}" fill="${tone}" stroke="#363636"/>`;
     const rows = Math.floor(bh / 38);
     for (let k = 1; k < rows; k++) blocks += `<line x1="${bx}" x2="${bx + bw}" y1="${by + k * 38}" y2="${by + k * 38}" stroke="#2a2a2a"/>`;
-    if (r() > 0.55) blocks += `<rect x="${bx + bw * 0.12}" y="${by + bh * n(0.1, 0.7)}" width="${bw * 0.76}" height="${n(14, 40)}" fill="#F59A45" opacity="${n(0.55, 0.95).toFixed(2)}"/>`;
+    if (r() > 0.55) blocks += `<rect x="${bx + bw * 0.12}" y="${by + bh * n(0.1, 0.7)}" width="${bw * 0.76}" height="${n(14, 40)}" rx="3" fill="#F59A45" opacity="${n(0.25, 0.5).toFixed(2)}"/>`;
   }
   const arcR = n(0.18, 0.4) * h, ax = n(0.2, 0.8) * w, ay = n(0.25, 0.6) * h;
   const accent = r() > 0.5 ? "#C9341D" : "#F59A45";
   const sun = `<circle cx="${ax}" cy="${ay}" r="${arcR}" fill="none" stroke="${accent}" stroke-width="2" opacity=".85"/><circle cx="${ax}" cy="${ay}" r="${arcR * 0.6}" fill="none" stroke="${accent}" stroke-width="1" opacity=".4"/>`;
   const slab = `<rect x="0" y="${h * 0.86}" width="${w}" height="${h * 0.14}" fill="#0a0a0a"/><line x1="0" y1="${h * 0.86}" x2="${w}" y2="${h * 0.86}" stroke="#C9341D" stroke-width="2"/>`;
   const tag = label ? `<text x="28" y="${h - 24}" fill="#555" font-family="monospace" font-size="18" letter-spacing="3">SAMPLE IMAGERY · DEV ONLY</text>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"><rect width="${w}" height="${h}" fill="#0b0b0b"/>${g}${sun}${blocks}${slab}${tag}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"><rect width="${w}" height="${h}" fill="#0b0b0b"/><defs><filter id="sf"><feGaussianBlur stdDeviation="1.1"/></filter></defs><g filter="url(#sf)" shape-rendering="geometricPrecision">${g}${sun}${blocks}${slab}</g>${tag}</svg>`;
 }
 const FEMALE = /^(layla|nour|salma|dina|rana|mariam|heba|ola|sara|mona|hana|yasmin|nada|farah|reem|aya|menna|rawan|jana)\b/i;
 /** Stylised flat portrait (sample imagery): skin tone, hair, clothes, accessories derive from the name. */

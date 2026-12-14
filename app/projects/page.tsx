@@ -20,7 +20,7 @@ export default async function Projects({ searchParams }: { searchParams: Promise
     <div className="wrap section">
       <header className="mb-12"><p className="eyebrow mb-4">{t["nav.projects"]}</p><h1 className="display text-6xl md:text-8xl">{t["pr.title"]}</h1><p className="text-ink2 mt-4 max-w-xl">{t["pr.sub"]}</p></header>
       <Suspense>
-        <FilterBar total={r.total} searchPlaceholder={t["f.search"]} fields={[
+        <FilterBar total={r.total} searchPlaceholder={t["pr.search"]} fields={[
           { name: "kind", label: t["pr.kind"], type: "select", options: [{ value: "course", label: t["pr.course"] }, { value: "professional", label: t["pr.pro"] }] },
           { name: "category", label: t["pr.category"], type: "select", options: o.categories.map((c) => ({ value: c, label: c })) },
           { name: "software", label: t["pd.software"], type: "select", options: o.software.map((c) => ({ value: c, label: c })) },

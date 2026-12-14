@@ -12,7 +12,7 @@ export function LoginForm({ next }: { next: string }) {
   return (
     <div className="wrap section grid lg:grid-cols-2 gap-16 items-center min-h-[70vh]">
       <div>
-        <p className="eyebrow mb-4">SABER GROUP</p>
+        <p className="eyebrow mb-4">{t("login.brand")}</p>
         <h1 className="display text-6xl md:text-8xl">{t("login.title")}</h1>
         <p className="display tone-orange text-3xl md:text-4xl mt-3">{t("hero.sub")}</p>
       </div>
