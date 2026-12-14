@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Bebas_Neue, Manrope, Cairo } from "next/font/google";
+import { Bebas_Neue, Inter, Cairo } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
@@ -11,7 +11,7 @@ import { PageTransition } from "@/components/PageTransition";
 import { DictProvider } from "@/components/DictProvider";
 
 const bebas = Bebas_Neue({ weight: "400", subsets: ["latin"], variable: "--font-bebas", display: "swap" });
-const manrope = Manrope({ subsets: ["latin"], variable: "--font-manrope", display: "swap" });
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const cairo = Cairo({ subsets: ["arabic", "latin"], variable: "--font-cairo", display: "swap" });
 
 export const metadata: Metadata = {
@@ -33,7 +33,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const t = await dict(locale);
   const user = await currentUser();
   return (
-    <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className={`${bebas.variable} ${manrope.variable} ${cairo.variable}`}>
+    <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className={`${bebas.variable} ${inter.variable} ${cairo.variable}`}>
       <body>
         <DictProvider locale={locale} t={t}>
           <ToastProvider>

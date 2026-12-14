@@ -16,7 +16,7 @@ export function LoginForm({ next }: { next: string }) {
         <h1 className="display text-6xl md:text-8xl">{t("login.title")}</h1>
         <p className="display outline text-3xl md:text-4xl mt-3">{t("hero.sub")}</p>
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); start(async () => setS(await signIn(undefined, fd))); }} className="card p-8 md:p-10 space-y-5 max-w-lg w-full">
+      <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); start(async () => setS(await signIn(undefined, fd))); }} className="card cut p-8 md:p-10 space-y-5 max-w-lg w-full">
         <input type="hidden" name="next" value={next} />
         <p className="text-ink2 text-sm">{t("login.sub")}</p>
         <div><label className="label" htmlFor="email">{t("login.email")}</label><input id="email" name="email" type="text" autoComplete="username" required maxLength={200} className="field" dir="ltr" /></div>

@@ -16,7 +16,7 @@ export const statusKey = (s: string) => (`st.${s}`) as "st.employed";
 export function GraduateCard({ g, t, locale }: { g: Grad; t: Dict; locale: string }) {
   const course = locale === "ar" && g.course_name_ar ? g.course_name_ar : g.course_name;
   return (
-    <article className="group relative card card-h flex flex-col">
+    <article className="group relative card cut card-h flex flex-col">
       <div className="relative zoom aspect-[4/5] vignette">
         <img src={g.photo ?? `/api/avatar?name=${encodeURIComponent(g.full_name)}`} alt="" loading="lazy" decoding="async" width={400} height={500} />
         <div className="absolute top-3 start-3 z-10 flex flex-col gap-2 items-start">
