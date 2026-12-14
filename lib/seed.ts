@@ -1,5 +1,5 @@
 import "server-only";
-import { get, run, tx, setSetting, slugify } from "./db";
+import { get, run, tx, setSetting, slugify, bootCtx } from "./db";
 import { hashPassword } from "./auth";
 
 export const SAMPLE_PASSWORD = "Sample#Pass2026";
@@ -8,7 +8,7 @@ const av = (n: string) => `/api/avatar?name=${encodeURIComponent(n)}`;
 
 let started: Promise<void> | null = null;
 export function bootstrap(): Promise<void> {
-  return (started ??= init().catch((e) => { started = null; throw e; }));
+  return (started ??= bootCtx.run(true, init).catch((e) => { started = null; throw e; }));
 }
 async function init() {
   if (await get("SELECT 1 FROM users LIMIT 1")) return;

@@ -175,8 +175,11 @@ export const dbKind = async () => (await backend()).kind;
 
 const toPg = (sql: string) => { let i = 0; return sql.replace(/\?/g, () => `$${++i}`); };
 type P = string | number | null | bigint | boolean;
+export const bootCtx = new AsyncLocalStorage<boolean>();
 async function exec(sql: string, p: P[]) {
   const b = await backend();
+  // Every query waits for first-run seeding, so pages rendering in parallel with the layout never see an empty DB.
+  if (!bootCtx.getStore()) await (await import("./seed")).bootstrap();
   return (als.getStore() ?? b.q).query(toPg(sql), p.map((x) => (typeof x === "bigint" ? Number(x) : x)));
 }
 export async function all<T = any>(sql: string, ...p: P[]): Promise<T[]> { return (await exec(sql, p)).rows as T[]; }
