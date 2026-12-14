@@ -42,7 +42,7 @@ Supervisor/Admin → **Profile & experience reviews** and **Project review**: *A
 A graduate created from a Training login is `pending` (hidden) until their first profile submission is approved.
 
 ## Training login (ID + password)
-Graduates sign in with their **Training ID + Training portal password**; staff sign in with email. The Alumni backend calls the Training bridge (`TRAINING_BRIDGE_URL`, `TRAINING_BRIDGE_KEY`); only students who finished the course (eligibility decided by Training) are allowed; first login provisions the graduate + account.
+Graduates sign in with their **Training ID + Training portal password**; staff sign in with email. The Alumni backend calls the Training bridge (`TRAINING_BRIDGE_URL`, `TRAINING_BRIDGE_KEY`); only students who finished the course (Training decides: management ticks «للخريجين» on the student record) are allowed; first login provisions the graduate + account.
 Training side: `integration/training-alumni-bridge.js` (read-only function `alumniBridge`, secret `ALUMNI_BRIDGE_KEY`). It must be added to `training-sys-updated-august-2026/functions` and deployed with the owner's approval — see the header of that file. Without the env vars, Training-ID login answers "not connected" and email login still works.
 
 ## Top Students

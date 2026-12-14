@@ -14,8 +14,8 @@
  * Response 200 { ok:true, eligible:true, student:{ sidn, name, email, phone, course, completedAt } }
  *          401 invalid_credentials · 403 not_eligible | account_inactive | payment_required · 429 too_many_attempts
  *
- * Eligible = the student finished: an issued certificate request, or a certificate record, or an
- * accepted graduation project (same rules as the portal's certificate gate, see docs/certificate-portal.md).
+ * Eligible = management ticked "للخريجين" on the student (students/{id}.alumniAccess.approved === true).
+ * Only management roles can set it (UI in pages/Students.tsx + firestore.rules).
  *
  * Wire-up in functions/index.js (needs the owner's approval to deploy — CLAUDE.md §0.4):
  *   const { defineSecret } = require("firebase-functions/params");
@@ -32,17 +32,12 @@ const MAX_FAILS = 5, WINDOW_MS = 15 * 60 * 1000;
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 32);
 const same = (a, b) => { const x = Buffer.from(String(a || "")), y = Buffer.from(String(b || "")); return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y); };
 
-async function isEligible(db, docs) {
-  for (const d of docs) {
-    const gid = d.get("groupId"); if (!gid) continue;
-    const id = `${gid}_${d.id}`;
-    const [req, cert] = await Promise.all([db.collection("certificateRequests").doc(id).get(), db.collection("studentCertificates").doc(id).get()]);
-    if (req.exists && req.get("status") === "issued") return { ok: true, at: req.get("issuedAtMs") };
-    if (cert.exists && (cert.get("printedName") || cert.get("certificateUrl"))) return { ok: true, at: 0 };
-    const ev = await db.collection("graduationEvaluations").where("studentId", "==", d.id).where("groupId", "==", gid).limit(20).get();
-    if (ev.docs.some((e) => e.get("isRejected") !== true)) return { ok: true, at: 0 };
-  }
-  return { ok: false, at: 0 };
+/** Eligible = management approved the student for the Alumni Portal (students/{id}.alumniAccess.approved === true, set from the Students page). */
+function isEligible(docs) {
+  const d = docs.find((x) => x.get("alumniAccess.approved") === true);
+  if (!d) return { ok: false, at: 0 };
+  const at = d.get("alumniAccess.at");
+  return { ok: true, at: at && typeof at.toMillis === "function" ? at.toMillis() : 0 };
 }
 
 async function handler(req, res, { db, key }) {
@@ -75,7 +70,7 @@ async function handler(req, res, { db, key }) {
 
     const blocked = blockedReason(docs.map((d) => d.data()));
     if (blocked) { res.status(403).json({ error: blocked }); return; }
-    const done = await isEligible(db, docs);
+    const done = isEligible(docs);
     if (!done.ok) { res.status(403).json({ error: "not_eligible" }); return; }
     const p = docs[0].data();
     res.set("Cache-Control", "no-store");
