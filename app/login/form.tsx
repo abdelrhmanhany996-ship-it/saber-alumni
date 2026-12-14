@@ -14,7 +14,7 @@ export function LoginForm({ next }: { next: string }) {
       <div>
         <p className="eyebrow mb-4">SABER GROUP</p>
         <h1 className="display text-6xl md:text-8xl">{t("login.title")}</h1>
-        <p className="display outline text-3xl md:text-4xl mt-3">{t("hero.sub")}</p>
+        <p className="display tone-orange text-3xl md:text-4xl mt-3">{t("hero.sub")}</p>
       </div>
       <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); start(async () => setS(await signIn(undefined, fd))); }} className="card cut p-8 md:p-10 space-y-5 max-w-lg w-full">
         <input type="hidden" name="next" value={next} />

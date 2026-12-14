@@ -26,7 +26,7 @@ export default async function Home() {
         <div className="wrap relative pb-16 md:pb-24 pt-32 w-full">
           <Reveal y={16}><p className="eyebrow mb-6">{t["hero.eyebrow"]}</p></Reveal>
           <Reveal delay={0.08}><h1 className="display text-[clamp(3.6rem,13vw,11.5rem)]">{t["hero.title"]}</h1></Reveal>
-          <Reveal delay={0.18}><p className="display outline text-[clamp(1.8rem,6.2vw,5.6rem)] mt-2">{t["hero.sub"]}</p></Reveal>
+          <Reveal delay={0.18}><p className="display tone-orange text-[clamp(1.8rem,6.2vw,5.6rem)] mt-2">{t["hero.sub"]}</p></Reveal>
           <Reveal delay={0.3}><p className="text-ink2 max-w-xl mt-8 text-lg leading-relaxed">{t["hero.desc"]}</p></Reveal>
           <Reveal delay={0.4}>
             <div className="flex flex-wrap gap-4 mt-10">
@@ -39,7 +39,7 @@ export default async function Home() {
       </section>
 
       <div className="border-b border-divider overflow-hidden py-5 bg-surface" aria-hidden="true">
-        <div className="wrap flex flex-wrap justify-center gap-x-10 gap-y-2">{words.map((w) => <span key={w} className="display text-3xl outline whitespace-nowrap" dir="ltr">{w}</span>)}</div>
+        <div className="wrap flex flex-wrap justify-center gap-x-10 gap-y-2">{words.map((w) => <span key={w} className="display text-3xl tone-orange whitespace-nowrap" dir="ltr">{w}</span>)}</div>
       </div>
 
       <section className="section" aria-label="Statistics">

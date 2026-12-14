@@ -61,3 +61,16 @@ export function avatarSvg(name: string): string {
   const extra = (beard ? `<path d="M140 236c2 52 30 76 60 76s58-24 60-76c-10 20-26 28-60 28s-50-8-60-28z" fill="${hairC}" opacity=".92"/><path d="M178 262q22 14 44 0" fill="none" stroke="#7a2a22" stroke-width="5" stroke-linecap="round"/>` : "") + (glasses ? `<g fill="none" stroke="#111" stroke-width="4"><rect x="150" y="190" width="42" height="32" rx="12"/><rect x="208" y="190" width="42" height="32" rx="12"/><path d="M192 204h16"/></g>` : "");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" width="400" height="500"><defs><radialGradient id="g" cx="50%" cy="30%" r="75%"><stop offset="0" stop-color="${glow}" stop-opacity=".38"/><stop offset="1" stop-color="${bgA}"/></radialGradient></defs><rect width="400" height="500" fill="${bgA}"/><rect width="400" height="500" fill="url(#g)"/>${back}${body}${neck}${head}${face}${front}${extra}</svg>`;
 }
+
+/** Soft hero backdrop: blurred glows + faint silhouettes, no hard edges. */
+export function heroSvg(w = 2400, h = 1400): string {
+  const towers = [[.08,.46,.1],[.2,.62,.12],[.36,.4,.09],[.55,.7,.13],[.7,.5,.1],[.84,.64,.12]]
+    .map(([x, hh, ww]) => `<rect x="${x * w}" y="${h - hh * h}" width="${ww * w}" height="${hh * h + 50}" fill="#171414"/>`).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice">
+<defs><radialGradient id="a" cx="75%" cy="30%" r="55%"><stop offset="0" stop-color="#d83b25" stop-opacity=".28"/><stop offset="1" stop-color="#d83b25" stop-opacity="0"/></radialGradient>
+<radialGradient id="b" cx="25%" cy="85%" r="50%"><stop offset="0" stop-color="#ff8a1f" stop-opacity=".16"/><stop offset="1" stop-color="#ff8a1f" stop-opacity="0"/></radialGradient>
+<filter id="s" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="14"/></filter></defs>
+<rect width="${w}" height="${h}" fill="#080707"/><rect width="${w}" height="${h}" fill="url(#a)"/><rect width="${w}" height="${h}" fill="url(#b)"/>
+<g filter="url(#s)" opacity=".7">${towers}</g>
+<rect width="${w}" height="${h}" fill="url(#a)" opacity=".4"/></svg>`;
+}

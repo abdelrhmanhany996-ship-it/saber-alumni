@@ -8,7 +8,7 @@ export async function Footer() {
       <div className="wrap py-16 grid gap-12 md:grid-cols-[1.5fr_1fr_1fr]">
         <div>
           <Logo />
-          <p className="display text-4xl md:text-5xl mt-8 outline">{t("footer.tag")}</p>
+          <p className="display text-4xl md:text-5xl mt-8 tone-orange">{t("footer.tag")}</p>
         </div>
         <div>
           <p className="eyebrow mb-5">{t("footer.explore")}</p>

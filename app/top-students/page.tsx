@@ -22,7 +22,7 @@ export default async function TopStudents() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {rows.map((g, i) => (
             <Reveal key={g.id} delay={Math.min(i, 8) * 0.04}>
-              <div className="flex items-baseline gap-3 mb-3"><span className="display outline text-5xl" dir="ltr">{String(g.top_rank).padStart(2, "0")}</span>
+              <div className="flex items-baseline gap-3 mb-3"><span className="display tone-orange text-5xl" dir="ltr">{String(g.top_rank).padStart(2, "0")}</span>
                 {g.top_note && <span className="text-xs text-ink2 line-clamp-2">{g.top_note}</span>}</div>
               <GraduateCard g={g} t={t} locale={locale} />
             </Reveal>
