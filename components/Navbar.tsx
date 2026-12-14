@@ -18,7 +18,7 @@ export function Navbar({ user }: { user: { name: string; role: string } | null }
   useEffect(() => setOpen(false), [path]);
   const links = [
     { href: "/", label: t("nav.home") }, { href: "/graduates", label: t("nav.graduates") },
-    { href: "/projects", label: t("nav.projects") }, { href: "/about", label: t("nav.about") },
+    { href: "/projects", label: t("nav.projects") }, { href: "/top-students", label: t("nav.top") }, { href: "/about", label: t("nav.about") },
   ];
   const active = (h: string) => (h === "/" ? path === "/" : path.startsWith(h));
   const acct = user ? (user.role === "graduate" ? { href: "/dashboard", label: t("nav.dashboard") } : { href: "/admin", label: t("nav.admin") }) : { href: "/login", label: t("nav.login") };

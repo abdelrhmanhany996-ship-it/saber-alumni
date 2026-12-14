@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS graduates (
   company TEXT NOT NULL DEFAULT '', location TEXT NOT NULL DEFAULT '', years_exp INTEGER NOT NULL DEFAULT 0,
   employment_status TEXT NOT NULL DEFAULT 'seeking' CHECK (employment_status IN ('employed','freelance','seeking','studying')),
   available INTEGER NOT NULL DEFAULT 0, verified INTEGER NOT NULL DEFAULT 0, featured INTEGER NOT NULL DEFAULT 0,
-  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived','pending')),
+  top_rank INTEGER, top_note TEXT NOT NULL DEFAULT '', review_note TEXT NOT NULL DEFAULT '', review_at TEXT,
   bio TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '', achievements TEXT NOT NULL DEFAULT '', interests TEXT NOT NULL DEFAULT '',
   photo TEXT, cover TEXT, cv TEXT, linkedin TEXT, behance TEXT, website TEXT,
   email TEXT, phone TEXT, show_email INTEGER NOT NULL DEFAULT 0, show_phone INTEGER NOT NULL DEFAULT 0,
@@ -53,12 +54,14 @@ CREATE INDEX IF NOT EXISTS idx_grad_course ON graduates(course_id);
 
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY, email TEXT NOT NULL, password_hash TEXT NOT NULL,
-  name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('admin','editor','graduate')),
+  name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('admin','supervisor','graduate')),
   active INTEGER NOT NULL DEFAULT 1, graduate_id INTEGER REFERENCES graduates(id) ON DELETE SET NULL,
-  failed_logins INTEGER NOT NULL DEFAULT 0, locked_until BIGINT NOT NULL DEFAULT 0,
+  failed_logins INTEGER NOT NULL DEFAULT 0, locked_until BIGINT NOT NULL DEFAULT 0, training_id TEXT,
   created_at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc','YYYY-MM-DD HH24:MI:SS')
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users (lower(email));
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_training ON users (training_id) WHERE training_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS training_attempts (key TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, locked_until BIGINT NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at BIGINT NOT NULL
@@ -67,7 +70,8 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS experiences (
   id SERIAL PRIMARY KEY, graduate_id INTEGER NOT NULL REFERENCES graduates(id) ON DELETE CASCADE,
   company TEXT NOT NULL, position TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT, is_current INTEGER NOT NULL DEFAULT 0,
-  responsibilities TEXT NOT NULL DEFAULT '', achievements TEXT NOT NULL DEFAULT ''
+  responsibilities TEXT NOT NULL DEFAULT '', achievements TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending','approved'))
 );
 CREATE INDEX IF NOT EXISTS idx_exp_grad ON experiences(graduate_id);
 CREATE TABLE IF NOT EXISTS skills (
@@ -87,12 +91,18 @@ CREATE TABLE IF NOT EXISTS projects (
   kind TEXT NOT NULL CHECK (kind IN ('course','professional')), title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL DEFAULT '', course_id INTEGER REFERENCES courses(id), software TEXT NOT NULL DEFAULT '[]',
   completed_at TEXT, cover TEXT, images TEXT NOT NULL DEFAULT '[]', before_img TEXT, after_img TEXT, links TEXT NOT NULL DEFAULT '[]',
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')), reject_reason TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')), reject_reason TEXT, review_note TEXT NOT NULL DEFAULT '', reviewed_by INTEGER, reviewed_at TEXT, staff_edited INTEGER NOT NULL DEFAULT 0,
   featured INTEGER NOT NULL DEFAULT 0, training_project_id INTEGER UNIQUE REFERENCES training_student_projects(id) ON DELETE SET NULL,
   is_sample INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc','YYYY-MM-DD HH24:MI:SS')
 );
 CREATE INDEX IF NOT EXISTS idx_proj_grad ON projects(graduate_id, status);
 CREATE INDEX IF NOT EXISTS idx_proj_status ON projects(status, featured);
+CREATE TABLE IF NOT EXISTS profile_drafts (
+  graduate_id INTEGER PRIMARY KEY REFERENCES graduates(id) ON DELETE CASCADE,
+  data TEXT NOT NULL, photo TEXT, cover TEXT, cv TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','rejected')), note TEXT NOT NULL DEFAULT '',
+  submitted_at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc','YYYY-MM-DD HH24:MI:SS')
+);
 CREATE TABLE IF NOT EXISTS messages (
   id SERIAL PRIMARY KEY, graduate_id INTEGER NOT NULL REFERENCES graduates(id) ON DELETE CASCADE,
   from_name TEXT NOT NULL, from_email TEXT NOT NULL, body TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0,
@@ -154,7 +164,7 @@ async function exec(sql: string, p: P[]) {
 }
 export async function all<T = any>(sql: string, ...p: P[]): Promise<T[]> { return (await exec(sql, p)).rows as T[]; }
 export async function get<T = any>(sql: string, ...p: P[]): Promise<T | undefined> { return (await exec(sql, p)).rows[0] as T | undefined; }
-const NO_ID = /^\s*INSERT\s+INTO\s+(settings|sessions)\b/i;
+const NO_ID = /^\s*INSERT\s+INTO\s+(settings|sessions|profile_drafts|training_attempts)\b/i;
 /** Returns { id } of an inserted row (auto RETURNING id) and { count } of affected rows. */
 export async function run(sql: string, ...p: P[]): Promise<{ id: number; count: number }> {
   const ins = /^\s*INSERT/i.test(sql) && !NO_ID.test(sql) && !/RETURNING/i.test(sql);

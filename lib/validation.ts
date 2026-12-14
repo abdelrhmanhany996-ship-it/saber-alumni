@@ -17,7 +17,8 @@ export const profileSchema = z.object({
   show_email: bool, show_phone: bool,
 });
 export const adminProfileSchema = profileSchema.extend({
-  verified: bool, featured: bool, status: z.enum(["active", "archived"]).default("active"),
+  verified: bool, featured: bool, status: z.enum(["active", "archived", "pending"]).default("active"),
+  top_rank: z.coerce.number().int().min(1).max(99).optional().or(z.literal("").transform(() => undefined)), top_note: txt(200),
   course_id: z.coerce.number().int().positive().optional().or(z.literal("").transform(() => undefined)),
   batch_id: z.coerce.number().int().positive().optional().or(z.literal("").transform(() => undefined)),
   graduation_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("").transform(() => undefined)),

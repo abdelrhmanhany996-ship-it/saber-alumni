@@ -8,7 +8,7 @@ export async function getLocale(): Promise<Locale> {
 }
 
 const en = {
-  "nav.home": "Home", "nav.graduates": "Graduates", "nav.projects": "Projects", "nav.about": "About", "nav.login": "Graduate Login",
+  "nav.home": "Home", "nav.top": "Top Students", "top.title": "TOP STUDENTS", "top.sub": "The academy's highest-performing graduates, selected by our supervisors.", "top.empty": "No top students yet", "top.emptyDesc": "The academy will list its highest-performing graduates here.", "nav.graduates": "Graduates", "nav.projects": "Projects", "nav.about": "About", "nav.login": "Graduate Login",
   "nav.dashboard": "My Profile", "nav.admin": "Admin", "nav.logout": "Sign out", "nav.menu": "Menu",
   "hero.eyebrow": "Alumni Portal · SABER GROUP Academy", "hero.title": "SABER GROUP ALUMNI", "hero.sub": "WHERE TALENT MEETS OPPORTUNITY.",
   "hero.desc": "Discover exceptional talent, explore creative portfolios, and connect with the next generation of industry professionals.",
@@ -38,7 +38,7 @@ const en = {
   "about.v1": "Verified", "about.v1d": "Every graduate is verified by the academy against its training records.",
   "about.v2": "Portfolio-first", "about.v2d": "Work is presented at full quality with the software and context behind it.",
   "about.v3": "Graduate-owned", "about.v3d": "Graduates control their profile, projects and what contact information is public.",
-  "login.title": "GRADUATE LOGIN", "login.sub": "Sign in to manage your profile and portfolio.", "login.email": "Email", "login.password": "Password", "login.submit": "Sign in",
+  "login.title": "GRADUATE LOGIN", "login.sub": "Sign in to manage your profile and portfolio.", "login.email": "Email or Training ID", "login.trainingOff": "Sign-in with a Training ID is not connected yet. Use your email.", "login.notEligible": "Only students who completed their course can sign in to the Alumni Portal.", "login.trainingHelp": "Graduates: use your Training system ID and password. Staff: use your email.", "login.password": "Password", "login.submit": "Sign in",
   "login.invalid": "Invalid email or password.", "login.locked": "Too many attempts. Try again in 15 minutes.", "login.inactive": "This account has been deactivated.",
   "login.help": "Accounts are created by the academy when you graduate. Contact the academy if you cannot sign in.",
   "footer.tag": "Where talent meets opportunity.", "footer.rights": "All rights reserved.", "footer.explore": "Explore", "footer.academy": "Academy",
@@ -49,7 +49,7 @@ const en = {
 } as const;
 
 const ar: Record<keyof typeof en, string> = {
-  "nav.home": "الرئيسية", "nav.graduates": "الخريجون", "nav.projects": "المشاريع", "nav.about": "عن البوابة", "nav.login": "دخول الخريجين",
+  "nav.home": "الرئيسية", "nav.top": "الطلبة المتميزون", "top.title": "الطلبة المتميزون", "top.sub": "أفضل خريجي الأكاديمية أداءً، يختارهم المشرفون.", "top.empty": "لا يوجد طلبة متميزون بعد", "top.emptyDesc": "ستعرض الأكاديمية هنا أفضل خريجيها أداءً.", "nav.graduates": "الخريجون", "nav.projects": "المشاريع", "nav.about": "عن البوابة", "nav.login": "دخول الخريجين",
   "nav.dashboard": "ملفي", "nav.admin": "الإدارة", "nav.logout": "تسجيل الخروج", "nav.menu": "القائمة",
   "hero.eyebrow": "بوابة الخريجين · أكاديمية سابر جروب", "hero.title": "خريجو سابر جروب", "hero.sub": "حيث تلتقي الموهبة بالفرصة.",
   "hero.desc": "اكتشف مواهب استثنائية، واستعرض أعمالاً إبداعية، وتواصل مع الجيل القادم من المحترفين في المجال.",
@@ -79,7 +79,7 @@ const ar: Record<keyof typeof en, string> = {
   "about.v1": "موثّق", "about.v1d": "تتحقق الأكاديمية من كل خريج وفق سجلات التدريب.",
   "about.v2": "الأعمال أولاً", "about.v2d": "تُعرض الأعمال بأعلى جودة مع البرامج والسياق خلفها.",
   "about.v3": "بيد الخريج", "about.v3d": "يتحكم الخريج في ملفه ومشاريعه وفي بيانات التواصل المعلنة.",
-  "login.title": "دخول الخريجين", "login.sub": "سجّل الدخول لإدارة ملفك ومعرض أعمالك.", "login.email": "البريد الإلكتروني", "login.password": "كلمة المرور", "login.submit": "تسجيل الدخول",
+  "login.title": "دخول الخريجين", "login.sub": "سجّل الدخول لإدارة ملفك ومعرض أعمالك.", "login.email": "البريد الإلكتروني أو رقم الطالب (Training ID)", "login.trainingOff": "الدخول برقم الطالب غير مفعّل بعد. استخدم بريدك الإلكتروني.", "login.notEligible": "الدخول لبوابة الخريجين متاح فقط للطلبة الذين أنهوا الكورس.", "login.trainingHelp": "الخريجون: استخدموا رقم الطالب وكلمة المرور من نظام التدريب. الموظفون: البريد الإلكتروني.", "login.password": "كلمة المرور", "login.submit": "تسجيل الدخول",
   "login.invalid": "البريد الإلكتروني أو كلمة المرور غير صحيحة.", "login.locked": "محاولات كثيرة. حاول بعد ١٥ دقيقة.", "login.inactive": "تم تعطيل هذا الحساب.",
   "login.help": "تنشئ الأكاديمية الحسابات عند التخرج. تواصل مع الأكاديمية إذا تعذّر الدخول.",
   "footer.tag": "حيث تلتقي الموهبة بالفرصة.", "footer.rights": "جميع الحقوق محفوظة.", "footer.explore": "استكشف", "footer.academy": "الأكاديمية",

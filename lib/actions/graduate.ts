@@ -19,12 +19,13 @@ export async function updateProfile(_: Result | undefined, fd: FormData): Promis
     const d = p.data;
     const photo = fileOf(fd, "photo"), cover = fileOf(fd, "cover"), cv = fileOf(fd, "cv");
     const photoUrl = photo ? await saveUpload(photo, "image") : null, coverUrl = cover ? await saveUpload(cover, "image") : null, cvUrl = cv ? await saveUpload(cv, "pdf") : null;
-    await run(`UPDATE graduates SET full_name=?,title=?,specialization=?,company=?,location=?,years_exp=?,employment_status=?,available=?,bio=?,summary=?,achievements=?,interests=?,
-      linkedin=?,behance=?,website=?,email=?,phone=?,show_email=?,show_phone=?,photo=COALESCE(?,photo),cover=COALESCE(?,cover),cv=COALESCE(?,cv) WHERE id=?`,
-      d.full_name, d.title, d.specialization, d.company, d.location, d.years_exp, d.employment_status, +d.available, d.bio, d.summary, d.achievements, d.interests,
-      d.linkedin || null, d.behance || null, d.website || null, d.email || null, d.phone || null, +d.show_email, +d.show_phone, photoUrl, coverUrl, cvUrl, u.graduate_id);
+    // Nothing goes public directly: the change waits as a draft until a supervisor approves it.
+    const prev = await get<any>("SELECT photo,cover,cv FROM profile_drafts WHERE graduate_id=?", u.graduate_id);
+    await run(`INSERT INTO profile_drafts (graduate_id,data,photo,cover,cv,status,note,submitted_at) VALUES (?,?,?,?,?,'pending','',to_char(now() at time zone 'utc','YYYY-MM-DD HH24:MI:SS'))
+      ON CONFLICT (graduate_id) DO UPDATE SET data=excluded.data, photo=excluded.photo, cover=excluded.cover, cv=excluded.cv, status='pending', note='', submitted_at=excluded.submitted_at`,
+      u.graduate_id, JSON.stringify(d), photoUrl ?? prev?.photo ?? null, coverUrl ?? prev?.cover ?? null, cvUrl ?? prev?.cv ?? null);
     refresh((await get<{ slug: string }>("SELECT slug FROM graduates WHERE id=?", u.graduate_id))?.slug);
-    return { ok: true };
+    return { ok: true, info: "Submitted for supervisor review. It goes public after approval." };
   });
 }
 
@@ -35,9 +36,9 @@ export async function addExperience(_: Result | undefined, fd: FormData): Promis
     if (!p.success) return { error: firstError(p.error) };
     const d = p.data;
     if (!d.is_current && d.end_date && d.end_date < d.start_date) return { error: "End date is before start date" };
-    await run("INSERT INTO experiences (graduate_id,company,position,start_date,end_date,is_current,responsibilities,achievements) VALUES (?,?,?,?,?,?,?,?)",
+    await run("INSERT INTO experiences (graduate_id,company,position,start_date,end_date,is_current,responsibilities,achievements,status) VALUES (?,?,?,?,?,?,?,?,'pending')",
       u.graduate_id, d.company, d.position, d.start_date, d.is_current ? null : d.end_date ?? null, +d.is_current, d.responsibilities, d.achievements);
-    refresh(); return { ok: true };
+    refresh(); return { ok: true, info: "Submitted for supervisor review" };
   });
 }
 export async function deleteExperience(id: number): Promise<Result> {
@@ -77,7 +78,7 @@ export async function saveProject(_: Result | undefined, fd: FormData): Promise<
     const software = JSON.stringify(parseList(d.software)), links = JSON.stringify(parseLinks(d.links));
     if (existing) {
       await run(`UPDATE projects SET title=?,description=?,category=?,kind=?,course_id=?,software=?,completed_at=?,links=?,images=?,cover=COALESCE(?,cover),before_img=COALESCE(?,before_img),after_img=COALESCE(?,after_img),
-        status='pending',reject_reason=NULL WHERE id=?`, d.title, d.description, d.category, d.kind, d.kind === "course" ? d.course_id ?? null : null, software, d.completed_at ?? null, links, JSON.stringify(images), coverUrl, beforeUrl, afterUrl, id);
+        status='pending',reject_reason=NULL,review_note='',staff_edited=0 WHERE id=?`, d.title, d.description, d.category, d.kind, d.kind === "course" ? d.course_id ?? null : null, software, d.completed_at ?? null, links, JSON.stringify(images), coverUrl, beforeUrl, afterUrl, id);
     } else {
       await run(`INSERT INTO projects (slug,graduate_id,kind,title,description,category,course_id,software,completed_at,cover,images,before_img,after_img,links,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending')`,
         await uniqueSlug("projects", d.title), u.graduate_id, d.kind, d.title, d.description, d.category, d.kind === "course" ? d.course_id ?? null : null, software, d.completed_at ?? null, coverUrl, JSON.stringify(images), beforeUrl, afterUrl, links);

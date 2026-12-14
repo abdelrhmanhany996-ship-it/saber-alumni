@@ -27,7 +27,7 @@ async function seedSample() {
   {
     const ph = hashPassword(SAMPLE_PASSWORD);
     await run("INSERT INTO users (email,password_hash,name,role) VALUES (?,?,?,?)", "admin@sample.saber.test", ph, "Sample Admin", "admin");
-    await run("INSERT INTO users (email,password_hash,name,role) VALUES (?,?,?,?)", "editor@sample.saber.test", ph, "Sample Editor", "editor");
+    await run("INSERT INTO users (email,password_hash,name,role) VALUES (?,?,?,?)", "supervisor@sample.saber.test", ph, "Sample Supervisor", "supervisor");
     await setSetting("about_note", "");
 
     const courses = [
@@ -113,6 +113,15 @@ async function seedSample() {
       }
     }
     await run("INSERT INTO training_students (external_ref,full_name,email,phone,course_id,batch_id,status,is_sample) VALUES ('SAMPLE-3001','Ola Sameh','ola-sameh@example.test','+000 0000 3001',?,?,'enrolled',1)", cid[2], batchOf["2-2025"]);
+
+    // Top Students + review-queue demos (clearly sample)
+    for (const [slug, rank, note] of [["layla-haddad", 1, "Distinction · best visualization portfolio (sample)"], ["omar-farouk", 2, "Distinction · BIM coordination (sample)"], ["karim-mansour", 3, "Top real-time project of the year (sample)"], ["nour-el-sayed", 4, "Outstanding interiors portfolio (sample)"]] as const)
+      await run("UPDATE graduates SET top_rank=?, top_note=? WHERE slug=?", rank, note, slug);
+    const salma = (await get<{ id: number }>("SELECT id FROM graduates WHERE slug='salma-ibrahim'"))!;
+    await run("INSERT INTO profile_drafts (graduate_id,data) VALUES (?,?)", salma.id, JSON.stringify({ full_name: "Salma Ibrahim", title: "Junior Visualizer", specialization: "Architectural Visualization", company: "—", location: "Giza, Egypt", years_exp: 1, employment_status: "seeking", available: true,
+      bio: "SAMPLE PENDING SUBMISSION — updated biography waiting for supervisor approval.", summary: "Recent graduate focused on interior and exterior renders.", achievements: "", interests: "Real-time workflows", linkedin: "", behance: "", website: "", email: "salma-ibrahim@example.test", phone: "", show_email: true, show_phone: false }));
+    await run("INSERT INTO experiences (graduate_id,company,position,start_date,is_current,responsibilities,status) VALUES (?,?,?,?,1,?,'pending')", salma.id, "Freelance (sample)", "3D Visualizer", "2026-01-01", "Interior renders for small studios.");
+    await run("UPDATE projects SET review_note=?, staff_edited=1 WHERE slug=(SELECT slug FROM projects WHERE graduate_id=(SELECT id FROM graduates WHERE slug='layla-haddad') ORDER BY id LIMIT 1)", "Shortened the description and fixed the category (sample supervisor comment).");
 
     // Demo graduate login
     const demo = (await get<{ id: number }>("SELECT id FROM graduates WHERE slug='layla-haddad'"))!;

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ExternalLink, Trash2, Mail } from "lucide-react";
 import { requireGraduate } from "@/lib/auth";
-import { all } from "@/lib/db";
+import { all, get } from "@/lib/db";
 import { getGraduateById, graduateSkills, graduateExperience, graduateProjects } from "@/lib/queries";
 import { ProfileFields } from "@/components/ProfileFields";
 import { ActionForm, ActionButton } from "@/components/ActionForm";
@@ -21,6 +21,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const g = (await getGraduateById(u.graduate_id))!;
   const courses = await all<{ id: number; name_en: string }>("SELECT id,name_en FROM courses ORDER BY name_en");
   const msgs = await all<any>("SELECT * FROM messages WHERE graduate_id=? ORDER BY id DESC LIMIT 100", g.id);
+  const draft = await get<any>("SELECT * FROM profile_drafts WHERE graduate_id=?", g.id);
   const unread = msgs.filter((m) => !m.read).length;
   const projects = [...(await graduateProjects(g.id, "course", false)), ...(await graduateProjects(g.id, "professional", false))];
   const editing = sp.edit ? projects.find((p: any) => p.id === Number(sp.edit)) : undefined;
@@ -29,7 +30,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <div className="wrap section">
       <header className="flex flex-wrap items-end justify-between gap-6 mb-10">
         <div><p className="eyebrow mb-3">Graduate dashboard</p><h1 className="display text-5xl md:text-7xl">{g.full_name}</h1>
-          <p className="text-muted mt-2 text-sm">{g.verified ? "✓ Verified by the academy" : "Awaiting academy verification"} · {g.status === "active" ? "Profile is public" : "Profile archived (hidden)"}</p></div>
+          <p className="text-muted mt-2 text-sm">{g.verified ? "✓ Verified by the academy" : "Awaiting academy verification"} · {g.status === "active" ? "Profile is public" : g.status === "pending" ? "Profile hidden until the supervisor approves your first submission" : "Profile archived (hidden)"}</p></div>
         <Link href={`/graduates/${g.slug}`} target="_blank" className="btn btn-line"><ExternalLink size={15} />Preview public profile</Link>
       </header>
       <nav className="flex gap-1 border-b border-divider mb-10 overflow-x-auto" aria-label="Dashboard sections">
@@ -38,7 +39,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       {tab === "profile" && (
         <div className="grid xl:grid-cols-[1fr_380px] gap-14">
-          <ActionForm action={updateProfile} submit="Save profile"><ProfileFields g={g} /></ActionForm>
+          <div className="space-y-6">
+            {draft?.status === "pending" && <p className="card p-4 text-sm border-orange text-orange" role="status">Your changes are waiting for supervisor review. They go public once approved.</p>}
+            {draft?.status === "rejected" && <p className="card p-4 text-sm text-[#e26a6a]" role="alert"><b>Changes rejected.</b> {draft.note} — update and resubmit below.</p>}
+            {!draft && g.review_note && <p className="card p-4 text-sm text-orange" role="status"><b>Approved with edits by the supervisor:</b> {g.review_note}</p>}
+            <ActionForm action={updateProfile} submit="Submit for review"><ProfileFields g={draft ? { ...g, ...JSON.parse(draft.data), photo: draft.photo ?? g.photo, cover: draft.cover ?? g.cover } : g} /></ActionForm>
+          </div>
           <div className="card p-6 self-start">
             <h2 className="eyebrow mb-5">Change password</h2>
             <ActionForm action={changePassword} submit="Update password">
@@ -52,13 +58,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {tab === "experience" && (
         <div className="grid lg:grid-cols-2 gap-14">
           <div className="space-y-4">
-            {(await graduateExperience(g.id)).map((e: any) => (
+            {(await graduateExperience(g.id, true)).map((e: any) => (
               <div key={e.id} className="card p-5 flex gap-4 justify-between">
-                <div><p className="font-bold">{e.position}</p><p className="text-orange text-sm">{e.company}</p><p className="text-xs text-muted mt-1">{e.start_date} → {e.is_current ? "Present" : e.end_date}</p></div>
+                <div><p className="font-bold">{e.position}</p><p className="text-orange text-sm">{e.company}</p><p className="text-xs text-muted mt-1">{e.start_date} → {e.is_current ? "Present" : e.end_date}{e.status === "pending" ? " · awaiting review" : ""}</p></div>
                 <ActionButton action={deleteExperience} args={[e.id]} confirm="Delete this entry?" className="text-muted hover:text-orange p-2 self-start" label="Delete"><Trash2 size={16} /></ActionButton>
               </div>
             ))}
-            {!(await graduateExperience(g.id)).length && <EmptyState title="No experience yet" desc="Add your first role using the form." />}
+            {!(await graduateExperience(g.id, true)).length && <EmptyState title="No experience yet" desc="Add your first role using the form." />}
           </div>
           <ActionForm action={addExperience} submit="Add experience" resetOnOk className="card p-6 space-y-4 self-start">
             <h2 className="eyebrow">Add work experience</h2>
@@ -90,7 +96,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 <img src={p.cover ?? ""} alt="" className="aspect-[16/10] w-full object-cover" loading="lazy" />
                 <div className="p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2"><h3 className="font-bold truncate">{p.title}</h3><span className={`chip ${badge(p.status)} capitalize`}>{p.status}</span></div>
-                  {p.reject_reason && <p className="text-xs text-[#e26a6a]">Reason: {p.reject_reason}</p>}
+                  {p.reject_reason && <p className="text-xs text-[#e26a6a]">Rejected: {p.reject_reason}</p>}
+                  {p.staff_edited && p.review_note && <p className="text-xs text-orange">Edited by supervisor: {p.review_note}</p>}
                   <div className="flex gap-2"><Link href={`/dashboard?tab=projects&edit=${p.id}`} className="btn btn-line btn-sm">Edit</Link>
                     <ActionButton action={deleteProject} args={[p.id]} confirm="Delete this project permanently?" className="btn btn-danger btn-sm"><Trash2 size={14} /></ActionButton></div>
                 </div>

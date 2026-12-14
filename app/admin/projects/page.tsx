@@ -5,6 +5,7 @@ import { ActionButton } from "@/components/ActionForm";
 import { moderateProject } from "@/lib/actions/admin";
 import { EmptyState } from "@/components/ui";
 import { RejectButton } from "@/components/RejectButton";
+import { EditApproveProject } from "@/components/ReviewDialogs";
 export const metadata = { title: "Project review" };
 export default async function AdminProjects({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const st = (await searchParams).status ?? "pending";
@@ -20,9 +21,11 @@ export default async function AdminProjects({ searchParams }: { searchParams: Pr
             <div className="flex items-start justify-between gap-3"><div><h2 className="font-bold text-lg">{p.title}</h2><p className="text-sm text-ink2">{p.full_name} · {p.kind} · {p.category || "uncategorised"}</p></div>
               <span className={`chip capitalize ${p.status === "approved" ? "badge-ok" : p.status === "rejected" ? "badge-err" : "badge-warn"}`}>{p.status}</span></div>
             <p className="text-sm text-muted mt-2 line-clamp-2">{p.description}</p>
+            {p.review_note && <p className="text-xs text-orange mt-2">{p.staff_edited ? "Edited by staff — " : "Note — "}{p.review_note}</p>}
             <p className="text-xs text-muted mt-2">{JSON.parse(p.images).length} images{p.before_img ? " · before/after" : ""}</p>
             <div className="flex gap-2 mt-4 flex-wrap">
               {p.status !== "approved" && <ActionButton action={moderateProject} args={[p.id, "approve"]} className="btn btn-red btn-sm"><Check size={14} />Approve</ActionButton>}
+              <EditApproveProject p={p} />
               {p.status !== "rejected" && <RejectButton id={p.id} />}
               {p.status === "approved" && <><ActionButton action={moderateProject} args={[p.id, "feature"]} className="btn btn-line btn-sm"><Star size={14} className={p.featured ? "text-orange" : ""} />{p.featured ? "Unfeature" : "Feature"}</ActionButton>
                 <ActionButton action={moderateProject} args={[p.id, "unapprove"]} className="btn btn-line btn-sm"><Undo2 size={14} />Unpublish</ActionButton>

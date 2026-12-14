@@ -7,7 +7,7 @@ export type Grad = {
   employment_status: "employed" | "freelance" | "seeking" | "studying"; available: number; verified: number; featured: number; status: string;
   bio: string; summary: string; achievements: string; interests: string; photo: string | null; cover: string | null; cv: string | null;
   linkedin: string | null; behance: string | null; website: string | null; email: string | null; phone: string | null; show_email: number; show_phone: number;
-  course_id: number | null; batch_id: number | null; graduation_date: string | null; is_sample: number; course_name: string | null; course_name_ar: string | null;
+  course_id: number | null; batch_id: number | null; graduation_date: string | null; is_sample: number; top_rank: number | null; top_note: string; review_note: string; review_at: string | null; course_name: string | null; course_name_ar: string | null;
 };
 export type Project = {
   id: number; slug: string; graduate_id: number; kind: "course" | "professional"; title: string; description: string; category: string; course_id: number | null;
@@ -57,7 +57,8 @@ export function getGraduate(slug: string, includeArchived = false) {
 }
 export const getGraduateById = (id: number) => get<Grad>(`${GSEL} WHERE g.id=?`, id);
 export const graduateSkills = (id: number) => all<{ id: number; name: string; level: number }>("SELECT id,name,level FROM skills WHERE graduate_id=? ORDER BY level DESC, name", id);
-export const graduateExperience = (id: number) => all<any>("SELECT * FROM experiences WHERE graduate_id=? ORDER BY is_current DESC, start_date DESC", id);
+export const graduateExperience = (id: number, includePending = false) => all<any>(`SELECT * FROM experiences WHERE graduate_id=? ${includePending ? "" : "AND status='approved'"} ORDER BY is_current DESC, start_date DESC`, id);
+export const topStudents = () => all<Grad>(`${GSEL} WHERE g.status='active' AND g.top_rank IS NOT NULL ORDER BY g.top_rank, g.full_name LIMIT 30`);
 export const graduateAcademy = (id: number) => all<any>(
   `SELECT gc.*, c.name_en, c.name_ar, c.specialization, COALESCE(gc.instructor, c.instructor) AS instr FROM graduate_courses gc JOIN courses c ON c.id=gc.course_id WHERE gc.graduate_id=? ORDER BY gc.graduation_date DESC`, id);
 export const graduateProjects = async (id: number, kind: "course" | "professional", publicOnly = true) =>

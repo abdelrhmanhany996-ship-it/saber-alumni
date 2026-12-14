@@ -4,7 +4,7 @@ import { all, audit } from "@/lib/db";
 const esc = (v: unknown) => { let s = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 export async function GET(req: Request) {
   const u = await currentUser();
-  if (!u || (u.role !== "admin" && u.role !== "editor")) return new Response("Forbidden", { status: 403 });
+  if (!u || (u.role !== "admin" && u.role !== "supervisor")) return new Response("Forbidden", { status: 403 });
   const type = new URL(req.url).searchParams.get("type") === "projects" ? "projects" : "graduates";
   const rows = type === "graduates"
     ? await all<any>(`SELECT g.id,g.full_name,g.email,g.phone,g.title,g.specialization,g.company,g.location,g.years_exp,g.employment_status,g.available,g.verified,g.featured,g.status,c.name_en AS course,g.graduation_date,g.linkedin,g.behance,g.website FROM graduates g LEFT JOIN courses c ON c.id=g.course_id ORDER BY g.id`)

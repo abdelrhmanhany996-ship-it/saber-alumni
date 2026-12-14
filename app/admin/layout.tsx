@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LayoutDashboard, Users, GraduationCap, FolderCheck, BookOpen, ShieldCheck, FileText, Upload } from "lucide-react";
+import { LayoutDashboard, Users, GraduationCap, FolderCheck, BookOpen, ShieldCheck, FileText, Upload, ClipboardCheck } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const u = await requireStaff();
   const items = [
     ["/admin", "Overview", LayoutDashboard], ["/admin/graduates", "Graduates", Users], ["/admin/students", "Training OS students", GraduationCap],
-    ["/admin/projects", "Project review", FolderCheck], ["/admin/courses", "Courses & batches", BookOpen], ["/admin/import", "Import / Export", Upload], ["/admin/content", "Website content", FileText],
+    ["/admin/reviews", "Profile & experience reviews", ClipboardCheck], ["/admin/projects", "Project review", FolderCheck], ["/admin/courses", "Courses & batches", BookOpen], ["/admin/import", "Import / Export", Upload], ["/admin/content", "Website content", FileText],
     ...(u.role === "admin" ? [["/admin/users", "Users & permissions", ShieldCheck]] : []),
   ] as [string, string, typeof Users][];
   return (
