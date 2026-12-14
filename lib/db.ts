@@ -116,7 +116,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
 `;
 
 interface Conn { query(sql: string, params: unknown[]): Promise<{ rows: any[]; rowCount: number }>; }
-type Backend = { q: Conn; tx<T>(fn: () => Promise<T>): Promise<T>; kind: "pg" | "pglite"; persist?: () => Promise<void> };
+type Backend = { q: Conn; tx<T>(fn: () => Promise<T>): Promise<T>; kind: "pg" | "pglite"; persist?: () => Promise<void>; sync?: () => Promise<void> };
 declare global { var __dbp: Promise<Backend> | undefined; }
 const als = new AsyncLocalStorage<Conn>();
 
@@ -138,27 +138,48 @@ async function open(): Promise<Backend> {
     const dir = process.env.PGLITE_DIR ?? (process.env.VERCEL ? undefined : path.join(/*turbopackIgnore: true*/ process.cwd(), "data", "pg"));
     // DEMO-ONLY persistence on serverless: snapshot the embedded DB to Vercel Blob (PGLITE_BLOB_SNAPSHOT=1). Use DATABASE_URL for real data.
     const snap = !dir && process.env.PGLITE_BLOB_SNAPSHOT === "1" && !!process.env.BLOB_READ_WRITE_TOKEN;
-    let loaded: Blob | undefined;
-    if (snap) {
-      try {
-        const { head } = await import("@vercel/blob"); const h = await head("db/snapshot.tgz");
-        const r = await fetch(`${h.url}?v=${Date.now()}`, { cache: "no-store" });
-        if (r.ok) loaded = new Blob([await r.arrayBuffer()]);
-      } catch { /* no snapshot yet */ }
-    }
-    const pg = new PGlite(dir, { parsers: { 20: (v: string) => parseInt(v, 10) }, ...(loaded ? { loadDataDir: loaded } : {}) });
-    await pg.waitReady;
+    const KEY = "db/snapshot.tgz";
+    const parsers = { 20: (v: string) => parseInt(v, 10) };
+    let loadedAt = 0; // uploadedAt of the snapshot this instance holds (or last wrote)
+    const fetchSnap = async (): Promise<{ data: Blob; at: number } | undefined> => {
+      const { head } = await import("@vercel/blob"); const h = await head(KEY);
+      const r = await fetch(`${h.url}?v=${Date.now()}`, { cache: "no-store" });
+      return r.ok ? { data: new Blob([await r.arrayBuffer()]), at: h.uploadedAt.getTime() } : undefined;
+    };
+    let first: { data: Blob; at: number } | undefined;
+    if (snap) { try { first = await fetchSnap(); } catch { /* no snapshot yet */ } }
+    let pg = new PGlite(dir, { parsers, ...(first ? { loadDataDir: first.data } : {}) });
+    await pg.waitReady; loadedAt = first?.at ?? 0;
     let version = 0, saved = 0, chain: Promise<void> = Promise.resolve();
     const persist = snap ? () => { version++; chain = chain.then(async () => {
       if (saved >= version) return; const v = version;
-      const { put } = await import("@vercel/blob"); const f = await pg.dumpDataDir("gzip");
-      await put("db/snapshot.tgz", f, { access: "public", addRandomSuffix: false, allowOverwrite: true, contentType: "application/gzip", cacheControlMaxAge: 60 });
-      saved = v;
+      const { put, head } = await import("@vercel/blob"); const f = await pg.dumpDataDir("gzip");
+      await put(KEY, f, { access: "public", addRandomSuffix: false, allowOverwrite: true, contentType: "application/gzip", cacheControlMaxAge: 60 });
+      saved = v; loadedAt = (await head(KEY)).uploadedAt.getTime();
     }).catch((e) => console.error("snapshot failed", e?.message)); return chain; } : undefined;
     let lock: Promise<unknown> = Promise.resolve();
+    // Other serverless instances may have written a newer snapshot: reload it (throttled) so sessions and edits are shared.
+    let checkedAt = 0, syncing: Promise<void> | null = null;
+    const sync = snap ? () => {
+      if (Date.now() - checkedAt < 1500) return syncing ?? Promise.resolve();
+      checkedAt = Date.now();
+      return (syncing ??= (async () => {
+        try {
+          const { head } = await import("@vercel/blob"); const h = await head(KEY);
+          if (h.uploadedAt.getTime() <= loadedAt || saved < version) return;
+          const run = lock.then(async () => {
+            const s = await fetchSnap(); if (!s || s.at <= loadedAt) return;
+            const next = new PGlite(undefined, { parsers, loadDataDir: s.data }); await next.waitReady;
+            const old = pg; pg = next; loadedAt = s.at; setTimeout(() => old.close().catch(() => {}), 30000);
+          });
+          lock = run.catch(() => {}); await run;
+        } catch (e) { console.error("snapshot sync failed", (e as Error)?.message); }
+        finally { syncing = null; }
+      })());
+    } : undefined;
     const q: Conn = { query: async (s, p) => { const r = await pg.query(s, p as any[]); return { rows: r.rows as any[], rowCount: r.affectedRows ?? r.rows.length }; } };
     backend = {
-      kind: "pglite", q, persist,
+      kind: "pglite", q, persist, sync,
       tx(fn) { // PGlite is single-connection: serialize transactions
         const run = lock.then(async () => { await pg.exec("BEGIN"); try { const r = await als.run(q, fn); await pg.exec("COMMIT"); await persist?.(); return r; } catch (e) { await pg.exec("ROLLBACK"); throw e; } });
         lock = run.catch(() => {}); return run;
@@ -179,7 +200,7 @@ export const bootCtx = new AsyncLocalStorage<boolean>();
 async function exec(sql: string, p: P[]) {
   const b = await backend();
   // Every query waits for first-run seeding, so pages rendering in parallel with the layout never see an empty DB.
-  if (!bootCtx.getStore()) await (await import("./seed")).bootstrap();
+  if (!bootCtx.getStore()) { if (!als.getStore()) await b.sync?.(); await (await import("./seed")).bootstrap(); }
   return (als.getStore() ?? b.q).query(toPg(sql), p.map((x) => (typeof x === "bigint" ? Number(x) : x)));
 }
 export async function all<T = any>(sql: string, ...p: P[]): Promise<T[]> { return (await exec(sql, p)).rows as T[]; }
