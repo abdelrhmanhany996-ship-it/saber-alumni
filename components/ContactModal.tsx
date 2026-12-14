@@ -19,11 +19,11 @@ export function ContactModal({ graduateId, name }: { graduateId: number; name: s
   return (
     <>
       <button className="btn btn-red w-full" onClick={() => setOpen(true)}><Mail size={16} />{ar ? "تواصل" : "Contact"}</button>
-      <Modal open={open} onClose={() => setOpen(false)} title={`${ar ? "راسل" : "Message"} ${name}`}>
+      <Modal open={open} onClose={() => setOpen(false)} title={`${ar ? "مراسلة" : "Message"} ${name}`}>
         <form action={act} className="space-y-4">
           <input type="hidden" name="graduate_id" value={graduateId} />
           <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
-          <div><label className="label" htmlFor="cm-n">{ar ? "الاسم" : "Your name"}</label><input id="cm-n" name="name" required minLength={2} maxLength={100} className="field" /></div>
+          <div><label className="label" htmlFor="cm-n">{ar ? "اسمك" : "Your name"}</label><input id="cm-n" name="name" required minLength={2} maxLength={100} className="field" /></div>
           <div><label className="label" htmlFor="cm-e">{ar ? "بريدك الإلكتروني" : "Your email"}</label><input id="cm-e" name="email" type="email" required className="field" /></div>
           <div><label className="label" htmlFor="cm-b">{ar ? "الرسالة" : "Message"}</label><textarea id="cm-b" name="body" required minLength={10} maxLength={2000} className="field" /></div>
           <button className="btn btn-red" disabled={pending}><Send size={15} />{pending ? "…" : ar ? "إرسال" : "Send message"}</button>
