@@ -43,9 +43,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <span className="sg-loader-orbit sg-loader-orbit-inner" aria-hidden="true" />
               <img src="/saber-group-logo.png" alt="Saber Group" className="sg-loader-logo" />
             </div>
-            <div className="sg-loader-copy"><span className="sg-loader-kicker">SABER GROUP / ALUMNI PORTAL</span><p>Preparing the portal</p></div>
+            <div className="sg-loader-copy"><span className="sg-loader-kicker">{locale === "ar" ? "صابر جروب / بوابة الخريجين" : "SABER GROUP / ALUMNI PORTAL"}</span><p>{locale === "ar" ? "جارٍ تجهيز البوابة" : "Preparing the portal"}</p></div>
             <div className="sg-loader-progress" aria-hidden="true"><span /></div>
-            <span className="sg-loader-status"><i /> SYSTEM LOADING</span>
+            <span className="sg-loader-status"><i /> {locale === "ar" ? "جارٍ التحميل" : "SYSTEM LOADING"}</span>
           </div>
         </div>
         <DictProvider locale={locale} t={t}>
