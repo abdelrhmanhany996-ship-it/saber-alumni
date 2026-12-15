@@ -138,28 +138,38 @@ async function open(): Promise<Backend> {
     const dir = process.env.PGLITE_DIR ?? (process.env.VERCEL ? undefined : path.join(/*turbopackIgnore: true*/ process.cwd(), "data", "pg"));
     // DEMO-ONLY persistence on serverless: snapshot the embedded DB to Vercel Blob (PGLITE_BLOB_SNAPSHOT=1). Use DATABASE_URL for real data.
     const snap = !dir && process.env.PGLITE_BLOB_SNAPSHOT === "1" && !!process.env.BLOB_READ_WRITE_TOKEN;
-    const KEY = "db/snapshot.tgz";
+    // Each write is a new, uniquely named blob (CDN can never serve a stale copy); the newest one is found via the list API.
+    const PREFIX = "db/snap/", MARK = "db/snap-marker.txt"; // marker is rewritten on every save: cheap head() change check
+    const latest = async () => { const { list } = await import("@vercel/blob"); const { blobs } = await list({ prefix: PREFIX, limit: 100 });
+      return blobs.sort((a, b) => b.uploadedAt.getTime() - a.uploadedAt.getTime())[0]; };
     const parsers = { 20: (v: string) => parseInt(v, 10) };
-    let loadedAt = 0; // uploadedAt of the snapshot this instance holds (or last wrote)
+    let loadedAt = 0; // marker uploadedAt matching the data this instance holds (or last wrote)
+    const markAt = async () => { const { head } = await import("@vercel/blob"); return (await head(MARK).catch(() => null))?.uploadedAt.getTime() ?? 0; };
     const fetchSnap = async (): Promise<{ data: Blob; at: number } | undefined> => {
-      const { head } = await import("@vercel/blob"); const h = await head(KEY);
-      const r = await fetch(`${h.url}?v=${Date.now()}`, { cache: "no-store" });
+      const h = await latest(); if (!h) return undefined;
+      const r = await fetch(h.url, { cache: "no-store" });
       return r.ok ? { data: new Blob([await r.arrayBuffer()], { type: "application/x-gzip" }), at: h.uploadedAt.getTime() } : undefined; // type tells PGlite to gunzip
     };
     let first: { data: Blob; at: number } | undefined;
-    if (snap) { try { first = await fetchSnap(); } catch { /* no snapshot yet */ } }
+    let firstMark = 0;
+    if (snap) { try { firstMark = await markAt(); first = await fetchSnap(); } catch { /* no snapshot yet */ } }
     // Only trust a snapshot that actually contains the app's data.
     const valid = async (db: InstanceType<typeof PGlite>) => { try { return !!(await db.query("SELECT 1 FROM users LIMIT 1")).rows.length; } catch { return false; } };
     let pg = first ? new PGlite("memory://", { parsers, loadDataDir: first.data }) : new PGlite(dir, { parsers });
     await pg.waitReady;
     if (first && !(await valid(pg))) { await pg.close().catch(() => {}); pg = new PGlite(dir, { parsers }); await pg.waitReady; first = undefined; }
-    loadedAt = first?.at ?? 0;
+    loadedAt = first ? firstMark : 0;
     let version = 0, saved = 0, chain: Promise<void> = Promise.resolve();
     const persist = snap ? () => { version++; chain = chain.then(async () => {
       if (saved >= version) return; const v = version;
-      const { put, head } = await import("@vercel/blob"); const f = await pg.dumpDataDir("gzip");
-      await put(KEY, f, { access: "public", addRandomSuffix: false, allowOverwrite: true, contentType: "application/gzip", cacheControlMaxAge: 60 });
-      saved = v; loadedAt = (await head(KEY)).uploadedAt.getTime();
+      const { put, del } = await import("@vercel/blob"); const f = await pg.dumpDataDir("gzip");
+      const r = await put(`${PREFIX}${Date.now()}.tgz`, f, { access: "public", addRandomSuffix: true, contentType: "application/gzip" });
+      saved = v;
+      await put(MARK, r.url, { access: "public", addRandomSuffix: false, allowOverwrite: true, contentType: "text/plain" });
+      loadedAt = await markAt();
+      const { list } = await import("@vercel/blob"); const { blobs } = await list({ prefix: PREFIX, limit: 100 });
+      const old = blobs.sort((a, b) => b.uploadedAt.getTime() - a.uploadedAt.getTime()).slice(5).map((x) => x.url);
+      if (old.length) await del(old).catch(() => {});
     }).catch((e) => console.error("snapshot failed", e?.message)); return chain; } : undefined;
     let lock: Promise<unknown> = Promise.resolve();
     // Other serverless instances may have written a newer snapshot: reload it (throttled) so sessions and edits are shared.
@@ -169,13 +179,13 @@ async function open(): Promise<Backend> {
       checkedAt = Date.now();
       return (syncing ??= (async () => {
         try {
-          const { head } = await import("@vercel/blob"); const h = await head(KEY);
-          if (h.uploadedAt.getTime() <= loadedAt || saved < version) return;
+          const m = await markAt();
+          if (!m || m <= loadedAt || saved < version) return;
           const run = lock.then(async () => {
-            const s = await fetchSnap(); if (!s || s.at <= loadedAt) return;
+            const s = await fetchSnap(); if (!s) return;
             const next = new PGlite("memory://", { parsers, loadDataDir: s.data }); await next.waitReady;
-            if (!(await valid(next))) { await next.close().catch(() => {}); loadedAt = s.at; return; }
-            const old = pg; pg = next; loadedAt = s.at; setTimeout(() => old.close().catch(() => {}), 30000);
+            if (!(await valid(next))) { await next.close().catch(() => {}); loadedAt = m; return; }
+            const old = pg; pg = next; loadedAt = m; setTimeout(() => old.close().catch(() => {}), 30000);
           });
           lock = run.catch(() => {}); await run;
         } catch (e) { console.error("snapshot sync failed", (e as Error)?.message); }
