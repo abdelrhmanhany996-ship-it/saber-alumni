@@ -136,68 +136,73 @@ async function open(): Promise<Backend> {
   } else {
     const { PGlite } = await import("@electric-sql/pglite");
     const dir = process.env.PGLITE_DIR ?? (process.env.VERCEL ? undefined : path.join(/*turbopackIgnore: true*/ process.cwd(), "data", "pg"));
-    // DEMO-ONLY persistence on serverless: snapshot the embedded DB to Vercel Blob (PGLITE_BLOB_SNAPSHOT=1). Use DATABASE_URL for real data.
+    // DEMO-ONLY persistence on serverless (PGLITE_BLOB_SNAPSHOT=1): the app's rows are saved to Vercel Blob as a small JSON
+    // after each write, and other instances reload them in place. Use DATABASE_URL (Neon/Postgres) for real data.
     const snap = !dir && process.env.PGLITE_BLOB_SNAPSHOT === "1" && !!process.env.BLOB_READ_WRITE_TOKEN;
-    // Each write is a new, uniquely named blob (CDN can never serve a stale copy); the newest one is found via the list API.
-    const PREFIX = "db/snap/", MARK = "db/snap-marker.txt"; // marker is rewritten on every save: cheap head() change check
-    const latest = async () => { const { list } = await import("@vercel/blob"); const { blobs } = await list({ prefix: PREFIX, limit: 100 });
-      return blobs.sort((a, b) => b.uploadedAt.getTime() - a.uploadedAt.getTime())[0]; };
-    const parsers = { 20: (v: string) => parseInt(v, 10) };
-    let loadedAt = 0; // marker uploadedAt matching the data this instance holds (or last wrote)
-    const markAt = async () => { const { head } = await import("@vercel/blob"); return (await head(MARK).catch(() => null))?.uploadedAt.getTime() ?? 0; };
-    const fetchSnap = async (): Promise<{ data: Blob; at: number } | undefined> => {
-      const h = await latest(); if (!h) return undefined;
-      const r = await fetch(h.url, { cache: "no-store" });
-      return r.ok ? { data: new Blob([await r.arrayBuffer()], { type: "application/x-gzip" }), at: h.uploadedAt.getTime() } : undefined; // type tells PGlite to gunzip
-    };
-    let first: { data: Blob; at: number } | undefined;
-    let firstMark = 0;
-    if (snap) { try { firstMark = await markAt(); first = await fetchSnap(); } catch { /* no snapshot yet */ } }
-    // Only trust a snapshot that actually contains the app's data.
-    const valid = async (db: InstanceType<typeof PGlite>) => { try { return !!(await db.query("SELECT 1 FROM users LIMIT 1")).rows.length; } catch { return false; } };
-    let pg = first ? new PGlite("memory://", { parsers, loadDataDir: first.data }) : new PGlite(dir, { parsers });
+    const PREFIX = "db/rows/", MARK = "db/rows-marker.txt"; // unique blob per save (never a stale CDN copy) + marker for a cheap change check
+    const TABLES = [...SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
+    const SERIAL = [...SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (\w+) \(\s*id SERIAL/g)].map((m) => m[1]);
+    let pg = new PGlite(dir, { parsers: { 20: (v: string) => parseInt(v, 10) } });
     await pg.waitReady;
-    if (first && !(await valid(pg))) { await pg.close().catch(() => {}); pg = new PGlite(dir, { parsers }); await pg.waitReady; first = undefined; }
-    loadedAt = first ? firstMark : 0;
-    let version = 0, saved = 0, chain: Promise<void> = Promise.resolve();
+    let lock: Promise<unknown> = Promise.resolve();
+    const locked = <T,>(fn: () => Promise<T>): Promise<T> => { const r = lock.then(fn); lock = r.catch(() => {}); return r; };
+    const markAt = async () => { const { head } = await import("@vercel/blob"); return (await head(MARK).catch(() => null))?.uploadedAt.getTime() ?? 0; };
+    const fetchRows = async (): Promise<Record<string, any[]> | undefined> => {
+      const { list } = await import("@vercel/blob"); const { blobs } = await list({ prefix: PREFIX, limit: 100 });
+      const h = blobs.sort((a, b) => b.uploadedAt.getTime() - a.uploadedAt.getTime())[0]; if (!h) return undefined;
+      const r = await fetch(h.url, { cache: "no-store" }); if (!r.ok) return undefined;
+      const d = await r.json(); return d?.tables?.users?.length ? d.tables : undefined;
+    };
+    const dump = async () => {
+      const tables: Record<string, any[]> = {};
+      for (const t of TABLES) tables[t] = (await pg.query<{ j: any[] }>(`SELECT COALESCE(json_agg(x), '[]'::json) j FROM ${t} x`)).rows[0].j;
+      return JSON.stringify({ v: 1, tables });
+    };
+    const restore = async (tables: Record<string, any[]>) => {
+      await pg.exec("BEGIN");
+      try {
+        await pg.exec("SET LOCAL session_replication_role = replica"); // skip FK checks while reloading
+        await pg.exec(`TRUNCATE ${TABLES.join(",")} RESTART IDENTITY CASCADE`);
+        for (const t of TABLES) if (tables[t]?.length) await pg.query(`INSERT INTO ${t} SELECT * FROM json_populate_recordset(NULL::${t}, $1::json)`, [JSON.stringify(tables[t])]);
+        for (const t of SERIAL) await pg.query(`SELECT setval(pg_get_serial_sequence('${t}','id'), GREATEST(COALESCE((SELECT MAX(id) FROM ${t}), 0), 1), (SELECT COUNT(*) > 0 FROM ${t}))`);
+        await pg.exec("COMMIT");
+      } catch (e) { await pg.exec("ROLLBACK").catch(() => {}); throw e; }
+    };
+    let loadedAt = 0; // marker time of the data this instance holds (or last wrote)
+    if (snap) {
+      for (const stmt of SCHEMA.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean)) await pg.query(stmt);
+      try { const m = await markAt(); const rows = m ? await fetchRows() : undefined; if (rows) { await restore(rows); loadedAt = m; } }
+      catch (e) { console.error("snapshot load failed", (e as Error)?.message); }
+    }
+    let version = 0, saved = 0, chain: Promise<void> = Promise.resolve(), lastUrl = "";
     const persist = snap ? () => { version++; chain = chain.then(async () => {
       if (saved >= version) return; const v = version;
-      const { put, del } = await import("@vercel/blob"); const f = await pg.dumpDataDir("gzip");
-      const r = await put(`${PREFIX}${Date.now()}.tgz`, f, { access: "public", addRandomSuffix: true, contentType: "application/gzip" });
-      saved = v;
+      const body = await dump(); const { put, del } = await import("@vercel/blob");
+      const r = await put(`${PREFIX}rows.json`, body, { access: "public", addRandomSuffix: true, contentType: "application/json" });
       await put(MARK, r.url, { access: "public", addRandomSuffix: false, allowOverwrite: true, contentType: "text/plain" });
-      loadedAt = await markAt();
-      const { list } = await import("@vercel/blob"); const { blobs } = await list({ prefix: PREFIX, limit: 100 });
-      const old = blobs.sort((a, b) => b.uploadedAt.getTime() - a.uploadedAt.getTime()).slice(5).map((x) => x.url);
-      if (old.length) await del(old).catch(() => {});
+      saved = v; loadedAt = await markAt();
+      if (lastUrl) del(lastUrl).catch(() => {}); lastUrl = r.url;
     }).catch((e) => console.error("snapshot failed", e?.message)); return chain; } : undefined;
-    let lock: Promise<unknown> = Promise.resolve();
-    // Other serverless instances may have written a newer snapshot: reload it (throttled) so sessions and edits are shared.
-    let checkedAt = 0, syncing: Promise<void> | null = null;
+    // Pick up rows another instance saved (throttled check of the marker), so sessions and edits are shared.
+    let checkedAt = 0, syncing: Promise<void> | null = null, restoring: Promise<void> | null = null;
     const sync = snap ? () => {
-      if (Date.now() - checkedAt < 400) return syncing ?? Promise.resolve();
+      if (Date.now() - checkedAt < 700) return syncing ?? Promise.resolve();
       checkedAt = Date.now();
       return (syncing ??= (async () => {
         try {
           const m = await markAt();
           if (!m || m <= loadedAt || saved < version) return;
-          const run = lock.then(async () => {
-            const s = await fetchSnap(); if (!s) return;
-            const next = new PGlite("memory://", { parsers, loadDataDir: s.data }); await next.waitReady;
-            if (!(await valid(next))) { await next.close().catch(() => {}); loadedAt = m; return; }
-            const old = pg; pg = next; loadedAt = m; setTimeout(() => old.close().catch(() => {}), 30000);
-          });
-          lock = run.catch(() => {}); await run;
+          const run = locked(async () => { const rows = await fetchRows(); if (rows && saved >= version) await restore(rows); loadedAt = m; });
+          restoring = run.then(() => {}, () => {}); await run;
         } catch (e) { console.error("snapshot sync failed", (e as Error)?.message); }
         finally { syncing = null; }
       })());
     } : undefined;
-    const q: Conn = { query: async (s, p) => { const r = await pg.query(s, p as any[]); return { rows: r.rows as any[], rowCount: r.affectedRows ?? r.rows.length }; } };
+    const q: Conn = { query: async (s, p) => { if (restoring && !als.getStore()) { await restoring; restoring = null; } const r = await pg.query(s, p as any[]); return { rows: r.rows as any[], rowCount: r.affectedRows ?? r.rows.length }; } };
     backend = {
       kind: "pglite", q, persist, sync,
       tx(fn) { // PGlite is single-connection: serialize transactions
-        const run = lock.then(async () => { await pg.exec("BEGIN"); try { const r = await als.run(q, fn); await pg.exec("COMMIT"); await persist?.(); return r; } catch (e) { await pg.exec("ROLLBACK"); throw e; } });
-        lock = run.catch(() => {}); return run;
+        return locked(async () => { await pg.exec("BEGIN"); try { const r = await als.run(q, fn); await pg.exec("COMMIT"); await persist?.(); return r; } catch (e) { await pg.exec("ROLLBACK"); throw e; } });
       },
     };
   }

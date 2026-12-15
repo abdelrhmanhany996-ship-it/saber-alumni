@@ -25,7 +25,7 @@ export default async function Courses() {
       </div>
       <div className="card overflow-x-auto"><table className="tbl"><thead><tr><th>{b("Course", "الدورة")}</th><th>{b("Specialization", "التخصص")}</th><th>{b("Instructor", "المدرّب")}</th><th>{b("Graduates", "الخريجون")}</th><th>{b("Batches", "الدفعات")}</th></tr></thead><tbody>
         {courses.map((c) => <tr key={c.id}><td><b>{b(c.name_en, c.name_ar || c.name_en)}</b><p className="text-xs text-muted">{b(c.name_ar ?? "", c.name_en)}</p></td><td className="text-ink2">{c.specialization}</td><td className="text-ink2">{c.instructor}</td><td>{c.grads}</td>
-          <td><div className="flex flex-wrap gap-2">{batches.filter((b) => b.course_id === c.id).map((b) => <span key={b.id} className="chip">{b.name} · {b.graduation_date} · {b.grads}{u.role === "admin" && <ActionButton action={deleteBatch} args={[b.id]} confirm={b("Delete this batch?", "حذف هذه الدفعة؟")} className="text-muted hover:text-orange" label={b("Delete batch", "حذف الدفعة")}><Trash2 size={12} /></ActionButton>}</span>)}</div></td></tr>)}
+          <td><div className="flex flex-wrap gap-2">{batches.filter((x) => x.course_id === c.id).map((x) => <span key={x.id} className="chip">{x.name} · {x.graduation_date} · {x.grads}{u.role === "admin" && <ActionButton action={deleteBatch} args={[x.id]} confirm={b("Delete this batch?", "حذف هذه الدفعة؟")} className="text-muted hover:text-orange" label={b("Delete batch", "حذف الدفعة")}><Trash2 size={12} /></ActionButton>}</span>)}</div></td></tr>)}
       </tbody></table></div>
     </div>
   );
