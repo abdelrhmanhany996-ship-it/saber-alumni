@@ -15,6 +15,16 @@ export const Skeleton = ({ className = "" }: { className?: string }) => <div cla
 export function GridSkeleton({ n = 8, ratio = "aspect-[4/5]" }: { n?: number; ratio?: string }) {
   return <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true">{Array.from({ length: n }, (_, i) => <div key={i}><Skeleton className={`${ratio} w-full`} /><Skeleton className="h-4 w-2/3 mt-4" /><Skeleton className="h-3 w-1/2 mt-2" /></div>)}</div>;
 }
+export function FilterBarSkeleton({ n = 8 }: { n?: number }) {
+  return (
+    <div className="mb-10">
+      <Skeleton className="h-[46px] w-full" />
+      <div className="hidden lg:grid grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+        {Array.from({ length: n }, (_, i) => <div key={i}><Skeleton className="h-4 w-16 mb-2" /><Skeleton className="h-[46px] w-full" /></div>)}
+      </div>
+    </div>
+  );
+}
 export function SectionHead({ eyebrow, title, sub, action }: { eyebrow?: string; title: React.ReactNode; sub?: string; action?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-6 mb-10 md:mb-14">
