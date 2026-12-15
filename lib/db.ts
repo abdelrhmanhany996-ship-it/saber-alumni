@@ -138,6 +138,22 @@ async function open(): Promise<Backend> {
         catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
       },
     };
+    // Apply the schema under an advisory lock, on one pinned client (pool.query() can hop
+    // across clients between calls, which would acquire and "release" the lock on different
+    // sessions and leak it). pg_try_advisory_lock + a bounded retry avoids ever hanging here.
+    {
+      const c: PoolClient = await pool.connect();
+      try {
+        let locked = false;
+        for (let i = 0; i < 100 && !locked; i++) {
+          locked = (await c.query("SELECT pg_try_advisory_lock(727001) l")).rows[0].l;
+          if (!locked) await new Promise((r) => setTimeout(r, 100));
+        }
+        if (!locked) throw new Error("timed out waiting for schema advisory lock");
+        for (const stmt of SCHEMA.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean)) await c.query(stmt);
+      } finally { await c.query("SELECT pg_advisory_unlock(727001)").catch(() => {}); c.release(); }
+    }
+    return backend;
   } else {
     const { PGlite } = await import("@electric-sql/pglite");
     const dir = process.env.PGLITE_DIR ?? (process.env.VERCEL ? undefined : path.join(/*turbopackIgnore: true*/ process.cwd(), "data", "pg"));
