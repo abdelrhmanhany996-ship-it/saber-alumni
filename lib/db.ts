@@ -165,7 +165,7 @@ async function open(): Promise<Backend> {
     // Other serverless instances may have written a newer snapshot: reload it (throttled) so sessions and edits are shared.
     let checkedAt = 0, syncing: Promise<void> | null = null;
     const sync = snap ? () => {
-      if (Date.now() - checkedAt < 1500) return syncing ?? Promise.resolve();
+      if (Date.now() - checkedAt < 400) return syncing ?? Promise.resolve();
       checkedAt = Date.now();
       return (syncing ??= (async () => {
         try {
