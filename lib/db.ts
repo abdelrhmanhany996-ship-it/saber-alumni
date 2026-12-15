@@ -124,7 +124,12 @@ async function open(): Promise<Backend> {
   types.setTypeParser(20, (v) => parseInt(v, 10)); // int8 → number (COUNT, SUM, BIGINT)
   let backend: Backend;
   if (process.env.DATABASE_URL) {
-    const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: process.env.VERCEL ? 3 : 10, ssl: /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL) ? undefined : { rejectUnauthorized: false } });
+    const pool = new Pool({
+      connectionString: process.env.DATABASE_URL, max: process.env.VERCEL ? 3 : 10,
+      ssl: /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL) ? undefined : { rejectUnauthorized: false },
+      connectionTimeoutMillis: 10_000, idleTimeoutMillis: 10_000,
+    });
+    pool.on("error", (e) => console.error("pg pool idle client error", e));
     backend = {
       kind: "pg", q: { query: (s, p) => pool.query(s, p as any[]) as any },
       async tx(fn) {
