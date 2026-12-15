@@ -144,12 +144,16 @@ async function open(): Promise<Backend> {
     const fetchSnap = async (): Promise<{ data: Blob; at: number } | undefined> => {
       const { head } = await import("@vercel/blob"); const h = await head(KEY);
       const r = await fetch(`${h.url}?v=${Date.now()}`, { cache: "no-store" });
-      return r.ok ? { data: new Blob([await r.arrayBuffer()]), at: h.uploadedAt.getTime() } : undefined;
+      return r.ok ? { data: new Blob([await r.arrayBuffer()], { type: "application/x-gzip" }), at: h.uploadedAt.getTime() } : undefined; // type tells PGlite to gunzip
     };
     let first: { data: Blob; at: number } | undefined;
     if (snap) { try { first = await fetchSnap(); } catch { /* no snapshot yet */ } }
-    let pg = new PGlite(dir, { parsers, ...(first ? { loadDataDir: first.data } : {}) });
-    await pg.waitReady; loadedAt = first?.at ?? 0;
+    // Only trust a snapshot that actually contains the app's data.
+    const valid = async (db: InstanceType<typeof PGlite>) => { try { return !!(await db.query("SELECT 1 FROM users LIMIT 1")).rows.length; } catch { return false; } };
+    let pg = first ? new PGlite("memory://", { parsers, loadDataDir: first.data }) : new PGlite(dir, { parsers });
+    await pg.waitReady;
+    if (first && !(await valid(pg))) { await pg.close().catch(() => {}); pg = new PGlite(dir, { parsers }); await pg.waitReady; first = undefined; }
+    loadedAt = first?.at ?? 0;
     let version = 0, saved = 0, chain: Promise<void> = Promise.resolve();
     const persist = snap ? () => { version++; chain = chain.then(async () => {
       if (saved >= version) return; const v = version;
@@ -169,7 +173,8 @@ async function open(): Promise<Backend> {
           if (h.uploadedAt.getTime() <= loadedAt || saved < version) return;
           const run = lock.then(async () => {
             const s = await fetchSnap(); if (!s || s.at <= loadedAt) return;
-            const next = new PGlite(undefined, { parsers, loadDataDir: s.data }); await next.waitReady;
+            const next = new PGlite("memory://", { parsers, loadDataDir: s.data }); await next.waitReady;
+            if (!(await valid(next))) { await next.close().catch(() => {}); loadedAt = s.at; return; }
             const old = pg; pg = next; loadedAt = s.at; setTimeout(() => old.close().catch(() => {}), 30000);
           });
           lock = run.catch(() => {}); await run;
