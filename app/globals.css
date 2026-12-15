@@ -40,7 +40,7 @@
   --color-ok: var(--success);
   --color-warn: var(--warning);
   --color-err: var(--error);
-  --font-display: var(--font-bebas), var(--font-cairo), Impact, sans-serif;
+  --font-display: var(--font-cairo), var(--font-bebas), Impact, sans-serif;
   --font-sans: var(--font-inter), var(--font-cairo), system-ui, sans-serif;
 }
 
@@ -56,8 +56,8 @@ img { display: block; max-width: 100%; }
 * { scrollbar-width: thin; scrollbar-color: #2a2a2a var(--bg); }
 
 /* ───────── Typography ───────── */
-.display { font-family: var(--font-display); text-transform: uppercase; line-height: .9; letter-spacing: .01em; font-weight: 400; }
-[dir="rtl"] .display { font-family: var(--font-cairo), var(--font-bebas); font-weight: 800; line-height: 1.25; letter-spacing: 0; }
+.display { font-family: var(--font-display); text-transform: uppercase; line-height: .95; letter-spacing: 0; font-weight: 800; }
+[dir="rtl"] .display { line-height: 1.25; }
 [dir="rtl"] h1.display { font-size: clamp(2.6rem, 8.5vw, 7rem); }
 [dir="rtl"] .display.tone-orange { font-size: clamp(1.5rem, 4vw, 3.4rem); font-weight: 700; }
 .tone-orange { color: var(--orange); }
